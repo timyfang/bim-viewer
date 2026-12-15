@@ -2,12 +2,13 @@ import type { CameraView, Transform } from '../viewer/sceneSnapshot'
 
 export const MANIFEST_PATH = 'project.json'
 export const FORMAT = 'bim-viewer-project'
-export const VERSION = 1
+/** 第 1 版的 GLB 位置是物件中心，第 2 版改成底部中心。 */
+export const VERSION = 2
 
 /** project.json 的內容。檔案路徑都是 zip 裡的路徑。 */
 export interface ProjectManifest {
   format: typeof FORMAT
-  version: typeof VERSION
+  version: 1 | typeof VERSION
   ifc: { file: string; elements: ({ expressId: number } & Transform)[] } | null
   /** 每個模型的檔案，第一個是 .glb 或 .gltf，後面是它引用的 .bin 和貼圖。 */
   glbAssets: { files: string[] }[]
@@ -25,7 +26,9 @@ export function parseManifest(text: string): ProjectManifest {
     throw new Error('專案檔裡的 project.json 已損壞。')
   }
   if (!isRecord(value) || value.format !== FORMAT) throw new Error('這不是 BIM 檢視器的專案檔。')
-  if (value.version !== VERSION) throw new Error('這個專案檔的版本和目前的程式不相容。')
+  if (value.version !== 1 && value.version !== VERSION) {
+    throw new Error('這個專案檔的版本和目前的程式不相容。')
+  }
   if (!isManifest(value)) throw new Error('專案檔裡的 project.json 內容不完整。')
   return value
 }

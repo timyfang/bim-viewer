@@ -1,10 +1,10 @@
-import type { Group } from 'three'
+import { Quaternion, Vector3, type Group } from 'three'
 import type { GlbAsset } from '../glb/glbAsset'
 import { createIfcModel } from '../ifc/ifcModel'
 import { loadIfc } from '../ifc/loadIfc'
 import type { IfcProgress } from '../ifc/types'
 import type { SourceFile } from '../sourceFile'
-import type { SceneSnapshot } from '../viewer/sceneSnapshot'
+import type { SceneSnapshot, Transform } from '../viewer/sceneSnapshot'
 import { FORMAT, MANIFEST_PATH, parseManifest, VERSION, type ProjectManifest } from './manifest'
 import { unzip, zip } from './zip'
 import type { ZipEntries } from './zip.worker'
@@ -78,9 +78,18 @@ export async function openProject(
       ifc: manifest.ifc && ifcSource && { source: ifcSource, elements: manifest.ifc.elements },
       glbObjects: manifest.glbObjects.map(({ asset, ...transform }) => ({
         asset: assets[asset],
-        ...transform,
+        ...(manifest.version === 1 ? moveOriginToBottom(transform, assets[asset]) : transform),
       })),
       camera: manifest.camera,
     },
   }
+}
+
+/** 第 1 版專案檔記錄的是物件中心的位置，換算成底部中心，物件才會留在原地。 */
+function moveOriginToBottom(transform: Transform, { bounds }: GlbAsset): Transform {
+  const offset = new Vector3(0, -bounds.getSize(new Vector3()).y / 2, 0)
+    .multiply(new Vector3().fromArray(transform.scale))
+    .applyQuaternion(new Quaternion().fromArray(transform.rotation))
+  const position = new Vector3().fromArray(transform.position).add(offset).toArray()
+  return { ...transform, position }
 }

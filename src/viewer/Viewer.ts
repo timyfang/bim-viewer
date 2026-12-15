@@ -136,7 +136,7 @@ export class Viewer {
   addGlb(asset: GlbAsset) {
     this.applyEnvironment(asset)
     const object = createGlbObject(asset)
-    this.placeOnGround(object, asset.bounds)
+    this.placeOnGround(object)
     this.glbObjects.add(object)
     this.currentRevision++
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
@@ -303,17 +303,16 @@ export class Viewer {
   }
 
   /** 放在畫面中央的地面上。位置已經有其他 GLB 物件時，往旁邊移到不重疊為止。 */
-  private placeOnGround(object: Object3D, bounds: Box3) {
-    const size = bounds.getSize(new Vector3())
+  private placeOnGround(object: Object3D) {
     const { x, z } = this.controls.target
-    object.position.set(x, this.grid.position.y + size.y / 2, z)
+    object.position.set(x, this.grid.position.y, z)
 
     const occupied = this.glbObjects.children.map((other) => new Box3().setFromObject(other))
-    const step = Math.max(size.x * 1.1, 0.01)
-    const box = new Box3().setFromCenterAndSize(object.position, size)
+    const box = new Box3().setFromObject(object)
+    const step = new Vector3(Math.max(box.getSize(new Vector3()).x * 1.1, 0.01), 0, 0)
     while (occupied.some((other) => other.intersectsBox(box))) {
-      object.position.x += step
-      box.setFromCenterAndSize(object.position, size)
+      object.position.add(step)
+      box.translate(step)
     }
   }
 

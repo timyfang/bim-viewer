@@ -19,10 +19,14 @@ export interface GlbObjectInfo {
   asset: GlbAsset
 }
 
-/** 建立一個可以放進場景的物件。和 IFC 構件一樣，原點在物件自己的中心。 */
+/**
+ * 建立一個可以放進場景的物件。
+ * 原點在模型底部的中心，所以站在地面上的物件縮放後仍然貼著地面。
+ */
 export function createGlbObject(asset: GlbAsset): Group {
   const content = clone(asset.template)
-  content.position.sub(asset.bounds.getCenter(new Vector3()))
+  const origin = asset.bounds.getCenter(new Vector3()).setY(asset.bounds.min.y)
+  content.position.sub(origin)
 
   const object = new Group()
   object.name = asset.name
