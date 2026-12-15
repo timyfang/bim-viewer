@@ -6,8 +6,14 @@ import type { OpenedScene } from './project/projectFile'
 import type { SourceFile } from './sourceFile'
 import type { ObjectState } from './viewer/sceneSnapshot'
 
-const IFC_NAME = 'Building-Architecture.ifc'
-const GLB_NAME = 'BasePalmTree01.glb'
+interface SampleFile {
+  name: string
+  /** 位元組。伺服器有壓縮時，Content-Length 不是實際的大小，所以直接記在這裡。 */
+  size: number
+}
+
+const IFC_FILE: SampleFile = { name: 'Building-Architecture.ifc', size: 142_325 }
+const GLB_FILE: SampleFile = { name: 'BasePalmTree01.glb', size: 13_356_104 }
 
 /** 樹的原始高度是 25 公尺，縮小成 7.6 公尺，放在房子旁邊的地面上。 */
 const TREE_STATE: ObjectState = {
@@ -27,16 +33,15 @@ const VIEW = {
  * 失敗時 Error 的訊息可以直接顯示給使用者。
  */
 export async function loadSampleScene(
-  onFile: (fileName: string) => void,
+  onDownloadProgress: (fileName: string, ratio: number) => void,
   onIfcProgress: (fileName: string, progress: IfcProgress) => void,
 ): Promise<OpenedScene> {
-  onFile(IFC_NAME)
-  const ifcSource = await download(IFC_NAME)
-  const elements = await loadIfc(ifcSource, (progress) => onIfcProgress(IFC_NAME, progress))
+  const ifcSource = await download(IFC_FILE, onDownloadProgress)
+  const elements = await loadIfc(ifcSource, (progress) => onIfcProgress(IFC_FILE.name, progress))
 
-  onFile(GLB_NAME)
+  const glbSource = await download(GLB_FILE, onDownloadProgress)
   const { parseGlb } = await import('./glb/loadGlb')
-  const tree = await parseGlb([await download(GLB_NAME)])
+  const tree = await parseGlb([glbSource])
 
   return {
     ifcModel: createIfcModel(elements),
@@ -49,15 +54,32 @@ export async function loadSampleScene(
   }
 }
 
-async function download(name: string): Promise<SourceFile> {
-  const response = await fetch(`${import.meta.env.BASE_URL}samples/${name}`).catch((error) => {
+async function download(
+  { name, size }: SampleFile,
+  onProgress: (fileName: string, ratio: number) => void,
+): Promise<SourceFile> {
+  onProgress(name, 0)
+  const chunks: Uint8Array<ArrayBuffer>[] = []
+  let received = 0
+  let isMissing = false
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}samples/${name}`)
+    // 檔案不存在時，Vite 的伺服器會回傳首頁的 HTML，狀態碼仍然是 200。
+    isMissing = !response.ok || !!response.headers.get('content-type')?.includes('text/html')
+    const reader = response.body!.getReader()
+    while (!isMissing) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      received += value.length
+      onProgress(name, Math.min(received / size, 1))
+    }
+  } catch (error) {
     console.error(error)
-    throw new Error(`無法下載 ${name}，請確認伺服器還在執行。`)
-  })
-  // 檔案不存在時，Vite 的伺服器會回傳首頁的 HTML，狀態碼仍然是 200。
-  const isMissing = !response.ok || response.headers.get('content-type')?.includes('text/html')
+    throw new Error(`無法下載 ${name}，請檢查網路連線後再試一次。`)
+  }
   if (isMissing) {
     throw new Error(`找不到 ${name}。請執行 npm run samples 下載範例檔，再重新整理頁面。`)
   }
-  return { name, data: await response.arrayBuffer() }
+  return { name, data: await new Blob(chunks).arrayBuffer() }
 }

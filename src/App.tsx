@@ -179,9 +179,11 @@ export function App() {
     if (!viewer || busy) return
     // 刪光物件後畫面也是空的，這時可能還有未儲存的變更。
     if (!(await confirmReplace(viewer, '載入範例模型會取代整個場景。'))) return
-    const showFile = (fileName: string) =>
-      setLoading({ fileName, label: '讀取範例檔案', ratio: null })
-    await replaceScene(viewer, '範例模型', null, () => loadSampleScene(showFile, showIfcProgress))
+    const showDownload = (fileName: string, ratio: number) =>
+      setLoading({ fileName, label: '下載範例檔案', ratio })
+    await replaceScene(viewer, '範例模型', null, () =>
+      loadSampleScene(showDownload, showIfcProgress),
+    )
   }
 
   /** 用 load 載入的內容取代整個場景。之後儲存會寫入 target，null 代表要重新選位置。 */
