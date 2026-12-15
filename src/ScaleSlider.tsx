@@ -20,7 +20,9 @@ export function ScaleSlider({ scale, onChange, onFinish }: ScaleSliderProps) {
         min={-1}
         max={1}
         step={0.01}
-        value={Math.log10(scale).toFixed(2)}
+        // 要轉成數字，不能留下尾數的零。瀏覽器會把 0.20 改成 0.2，React 以為值變了，
+        // 放開後會再觸發一次 onChange，變成又開始縮放。
+        value={Number(Math.log10(scale).toFixed(2))}
         aria-valuetext={percent}
         onChange={(event) => onChange(10 ** event.target.valueAsNumber)}
         onPointerUp={onFinish}
