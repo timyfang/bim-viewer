@@ -40,6 +40,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
+  const [scale, setScale] = useState(1)
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
   const [question, setQuestion] = useState<{
@@ -331,6 +332,7 @@ export function App() {
         <Viewport
           viewerRef={viewerRef}
           onSelectionChange={setSelection}
+          onScaleChange={setScale}
           onHistoryChange={setHistory}
         />
         {!model && !selection && !loading && !dragging && (
@@ -343,7 +345,10 @@ export function App() {
           <SelectionToolbar
             selection={selection}
             mode={mode}
+            scale={scale}
             onModeChange={handleModeChange}
+            onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
+            onScaleFinish={() => viewerRef.current?.finishScaling()}
             onDelete={() => viewerRef.current?.deleteSelection()}
           />
         )}

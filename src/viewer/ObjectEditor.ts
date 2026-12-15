@@ -26,9 +26,9 @@ interface ObjectEditorOptions {
   orbit: OrbitControls
   requestRender: () => void
   onSelectionChange: (object: Object3D | null) => void
-  /** 使用者開始拖控制桿，物件還沒有改變。 */
+  /** 使用者開始拖控制桿或拉桿，物件還沒有改變。 */
   onDragStart: (object: Object3D) => void
-  /** 使用者用控制桿改變了物件。拖曳過程中會連續觸發。 */
+  /** 使用者用控制桿或拉桿改變了物件。拖曳過程中會連續觸發。 */
   onObjectChange: () => void
   onDragEnd: () => void
   /** 使用者按下刪除鍵。能不能刪除由外部決定。 */
@@ -47,6 +47,8 @@ export class ObjectEditor {
   private removeHighlight: (() => void) | null = null
   private pressedAt: Vector2 | null = null
   private enabled = true
+  /** 正在用拉桿縮放。 */
+  private scaling = false
 
   constructor(options: ObjectEditorOptions) {
     this.options = options
@@ -78,9 +80,9 @@ export class ObjectEditor {
     return this.selected
   }
 
-  /** 停用或正在拖控制桿時是 false，這時不能從別的地方改變物件。 */
+  /** 停用、正在拖控制桿或拉桿時是 false，這時不能從別的地方改變物件。 */
   get isReady(): boolean {
-    return this.enabled && !this.transform.dragging
+    return this.enabled && !this.transform.dragging && !this.scaling
   }
 
   /** 停用時取消選取，並且不能選取或編輯物件，但仍然可以轉動視角。 */
@@ -94,6 +96,33 @@ export class ObjectEditor {
 
   setMode(mode: TransformMode) {
     this.transform.setMode(mode)
+  }
+
+  /** 把選取的物件等比例縮放到 target 倍。可以連續呼叫，結束時要呼叫 finishScaling()。 */
+  scaleTo(target: number) {
+    const object = this.selected
+    if (!object || (!this.scaling && !this.isReady)) return
+    if (!this.scaling) {
+      this.scaling = true
+      this.options.onDragStart(object)
+    }
+    // 各方向的倍率可能不同，一起限制才不會改變比例。
+    const values = object.scale.toArray()
+    const factor = MathUtils.clamp(
+      target / getAverageScale(object),
+      MIN_SCALE / Math.min(...values),
+      MAX_SCALE / Math.max(...values),
+    )
+    object.scale.multiplyScalar(factor)
+    this.limitScale()
+    this.options.onObjectChange()
+    this.options.requestRender()
+  }
+
+  readonly finishScaling = () => {
+    if (!this.scaling) return
+    this.scaling = false
+    this.options.onDragEnd()
   }
 
   select(object: Object3D | null) {
@@ -153,10 +182,11 @@ export class ObjectEditor {
   private readonly cancelDrag = () => {
     this.pressedAt = null
     if (this.transform.dragging) this.transform.pointerUp(null)
+    this.finishScaling()
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
-    if (!this.selected || this.transform.dragging) return
+    if (!this.selected || !this.isReady) return
     // 對話框開著時，按鍵是給對話框的。
     if (event.target instanceof Element && event.target.closest('dialog')) return
     if (event.key === 'Escape') this.select(null)
@@ -191,4 +221,9 @@ export class ObjectEditor {
     while (object?.parent && !this.containers.has(object.parent)) object = object.parent
     return object
   }
+}
+
+/** 三個方向的平均倍率。等比例縮放過的物件，就是它的倍率。 */
+export function getAverageScale({ scale }: Object3D): number {
+  return Math.cbrt(scale.x * scale.y * scale.z)
 }

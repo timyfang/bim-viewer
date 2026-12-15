@@ -29,7 +29,7 @@ import {
 } from '../glb/glbAsset'
 import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
-import { ObjectEditor, type TransformMode } from './ObjectEditor'
+import { getAverageScale, ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo } from './sceneObject'
 import {
   applyTransform,
@@ -65,6 +65,8 @@ export interface HistoryState {
 
 export interface ViewerCallbacks {
   onSelectionChange: (selection: SceneObjectInfo | null) => void
+  /** 選取的物件目前是原始大小的幾倍。 */
+  onScaleChange: (scale: number) => void
   onHistoryChange: (history: HistoryState) => void
 }
 
@@ -96,7 +98,7 @@ export class Viewer {
   private saved: SceneVersion = { revision: 0, isEmpty: true }
   private readonly undoSteps: HistoryStep[] = []
   private readonly redoSteps: HistoryStep[] = []
-  /** 正在拖控制桿時，記錄拖曳前的狀態。 */
+  /** 正在拖控制桿或拉桿時，記錄拖曳前的狀態。 */
   private dragStart: (HistoryStep & { transform: Transform }) | null = null
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
@@ -128,8 +130,10 @@ export class Viewer {
       canvas: this.renderer.domElement,
       orbit: this.controls,
       requestRender: this.requestRender,
-      onSelectionChange: (object) =>
-        callbacks.onSelectionChange(object && (object.userData as SceneObjectInfo)),
+      onSelectionChange: (object) => {
+        callbacks.onSelectionChange(object && (object.userData as SceneObjectInfo))
+        this.reportScale()
+      },
       onDragStart: (object) => {
         this.dragStart = {
           object,
@@ -137,7 +141,10 @@ export class Viewer {
           revision: this.currentRevision,
         }
       },
-      onObjectChange: this.markChanged,
+      onObjectChange: () => {
+        this.markChanged()
+        this.reportScale()
+      },
       onDragEnd: () => {
         const step = this.dragStart
         this.dragStart = null
@@ -308,6 +315,15 @@ export class Viewer {
     this.editor.setMode(mode)
   }
 
+  /** 用拉桿縮放選取的物件。拖動期間連續呼叫，放開時呼叫 finishScaling()，整段算一個步驟。 */
+  scaleSelection(scale: number) {
+    this.editor.scaleTo(scale)
+  }
+
+  finishScaling() {
+    this.editor.finishScaling()
+  }
+
   dispose() {
     this.resizeObserver.disconnect()
     this.editor.dispose()
@@ -338,6 +354,11 @@ export class Viewer {
     this.currentRevision = ++this.lastRevision
   }
 
+  private reportScale() {
+    const object = this.editor.selection
+    if (object) this.callbacks.onScaleChange(getAverageScale(object))
+  }
+
   /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */
   private record(step: HistoryStep) {
     this.undoSteps.push(step)
@@ -366,6 +387,7 @@ export class Viewer {
     step.revision = this.currentRevision
     this.currentRevision = revision
     to.push(step)
+    this.reportScale()
     this.reportHistory()
     this.requestRender()
   }

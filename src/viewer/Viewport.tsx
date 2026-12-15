@@ -10,6 +10,7 @@ interface ViewportProps extends ViewerCallbacks {
 export function Viewport({
   viewerRef,
   onSelectionChange,
+  onScaleChange,
   onHistoryChange,
 }: ViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -20,7 +21,7 @@ export function Viewport({
     if (!container) return
     let viewer: Viewer
     try {
-      viewer = new Viewer(container, { onSelectionChange, onHistoryChange })
+      viewer = new Viewer(container, { onSelectionChange, onScaleChange, onHistoryChange })
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -31,7 +32,7 @@ export function Viewport({
       viewerRef.current = null
       viewer.dispose()
     }
-  }, [viewerRef, onSelectionChange, onHistoryChange])
+  }, [viewerRef, onSelectionChange, onScaleChange, onHistoryChange])
 
   return (
     <div ref={containerRef} className="viewport">
