@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { SceneObjectInfo } from './sceneObject'
-import { Viewer } from './Viewer'
+import { Viewer, type ViewerCallbacks } from './Viewer'
 
-interface ViewportProps {
+/** 傳入的函式都必須是固定的，改變時會重建整個 3D 場景。 */
+interface ViewportProps extends ViewerCallbacks {
   /** 3D 畫面啟動後會填入 Viewer，無法啟動時保持 null。 */
   viewerRef: RefObject<Viewer | null>
-  /** 必須是固定的函式，改變時會重建整個 3D 場景。 */
-  onSelectionChange: (selection: SceneObjectInfo | null) => void
-  /** 同樣必須是固定的函式。 */
-  onCanUndoChange: (canUndo: boolean) => void
 }
 
-export function Viewport({ viewerRef, onSelectionChange, onCanUndoChange }: ViewportProps) {
+export function Viewport({
+  viewerRef,
+  onSelectionChange,
+  onHistoryChange,
+}: ViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
 
@@ -20,7 +20,7 @@ export function Viewport({ viewerRef, onSelectionChange, onCanUndoChange }: View
     if (!container) return
     let viewer: Viewer
     try {
-      viewer = new Viewer(container, { onSelectionChange, onCanUndoChange })
+      viewer = new Viewer(container, { onSelectionChange, onHistoryChange })
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -31,7 +31,7 @@ export function Viewport({ viewerRef, onSelectionChange, onCanUndoChange }: View
       viewerRef.current = null
       viewer.dispose()
     }
-  }, [viewerRef, onSelectionChange, onCanUndoChange])
+  }, [viewerRef, onSelectionChange, onHistoryChange])
 
   return (
     <div ref={containerRef} className="viewport">

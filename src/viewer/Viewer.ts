@@ -50,16 +50,22 @@ export interface SceneVersion {
   isEmpty: boolean
 }
 
-/** 一個可以復原的步驟。revision 是這一步之前的場景版本。 */
-type HistoryStep = { object: Object3D; revision: number } & (
-  | { kind: 'transform'; before: Transform }
-  | { kind: 'add' }
-  | { kind: 'remove' }
-)
+/** 記錄這一步另一邊的狀態。復原或重做時和目前的狀態交換，所以兩個方向的做法相同。 */
+interface HistoryStep {
+  object: Object3D
+  /** null 代表這一步是加入或刪除物件。 */
+  transform: Transform | null
+  revision: number
+}
 
-interface ViewerCallbacks {
+export interface HistoryState {
+  canUndo: boolean
+  canRedo: boolean
+}
+
+export interface ViewerCallbacks {
   onSelectionChange: (selection: SceneObjectInfo | null) => void
-  onCanUndoChange: (canUndo: boolean) => void
+  onHistoryChange: (history: HistoryState) => void
 }
 
 /**
@@ -88,9 +94,10 @@ export class Viewer {
   /** 用過的最大編號。復原後再編輯也不會用到重複的編號。 */
   private lastRevision = 0
   private saved: SceneVersion = { revision: 0, isEmpty: true }
-  private readonly history: HistoryStep[] = []
+  private readonly undoSteps: HistoryStep[] = []
+  private readonly redoSteps: HistoryStep[] = []
   /** 正在拖控制桿時，記錄拖曳前的狀態。 */
-  private dragStart: Extract<HistoryStep, { kind: 'transform' }> | null = null
+  private dragStart: (HistoryStep & { transform: Transform }) | null = null
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
@@ -125,9 +132,8 @@ export class Viewer {
         callbacks.onSelectionChange(object && (object.userData as SceneObjectInfo)),
       onDragStart: (object) => {
         this.dragStart = {
-          kind: 'transform',
           object,
-          before: readTransform(object),
+          transform: readTransform(object),
           revision: this.currentRevision,
         }
       },
@@ -136,7 +142,7 @@ export class Viewer {
         const step = this.dragStart
         this.dragStart = null
         // 按了控制桿但沒有拖動，不算一個步驟。
-        if (step && !isSameTransform(step.before, readTransform(step.object))) this.record(step)
+        if (step && !isSameTransform(step.transform, readTransform(step.object))) this.record(step)
       },
       onDeleteKey: () => this.deleteSelection(),
     })
@@ -182,7 +188,7 @@ export class Viewer {
     const object = createGlbObject(asset)
     this.placeOnGround(object)
     this.glbObjects.add(object)
-    this.record({ kind: 'add', object, revision: this.currentRevision })
+    this.record({ object, transform: null, revision: this.currentRevision })
     this.markChanged()
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
       this.fitCamera(new Box3().setFromObject(object))
@@ -278,29 +284,19 @@ export class Viewer {
     this.editor.select(null)
     this.glbObjects.remove(object)
     // 先不釋放資源，復原時要放回場景。
-    this.record({ kind: 'remove', object, revision: this.currentRevision })
+    this.record({ object, transform: null, revision: this.currentRevision })
     this.markChanged()
     this.requestRender()
   }
 
-  /** 復原上一個步驟，並選取受影響的物件，才看得出來改變了什麼。 */
+  /** 回到上一步。 */
   undo() {
-    if (!this.editor.isReady) return
-    const step = this.history.pop()
-    if (!step) return
-    const { object } = step
-    if (step.kind === 'add') {
-      if (this.editor.selection === object) this.editor.select(null)
-      this.removeGlb(object)
-    } else {
-      if (step.kind === 'transform') applyTransform(object, step.before)
-      else this.glbObjects.add(object)
-      this.editor.select(object)
-    }
-    // 內容和那個版本完全相同。如果剛好是存檔時的版本，就不會再提醒儲存。
-    this.currentRevision = step.revision
-    this.callbacks.onCanUndoChange(this.history.length > 0)
-    this.requestRender()
+    this.moveStep(this.undoSteps, this.redoSteps)
+  }
+
+  /** 重做剛才復原的步驟。 */
+  redo() {
+    this.moveStep(this.redoSteps, this.undoSteps)
   }
 
   /** 載入會取代場景的檔案時要先停用編輯，否則期間的變更會被無聲覆蓋。 */
@@ -331,7 +327,9 @@ export class Viewer {
     this.editor.select(null)
     this.clearHistory()
     this.removeIfcModel()
-    for (const object of [...this.glbObjects.children]) this.removeGlb(object)
+    const objects = [...this.glbObjects.children]
+    this.glbObjects.clear()
+    this.disposeGlbs(objects)
     this.replaceGrid(createEmptyGrid())
     this.axes.visible = true
   }
@@ -340,16 +338,54 @@ export class Viewer {
     this.currentRevision = ++this.lastRevision
   }
 
+  /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */
   private record(step: HistoryStep) {
-    this.history.push(step)
-    this.callbacks.onCanUndoChange(true)
+    this.undoSteps.push(step)
+    this.discardSteps(this.redoSteps)
+    this.reportHistory()
+  }
+
+  /** 執行 from 的最後一個步驟，再移到 to。會選取受影響的物件，才看得出來改變了什麼。 */
+  private moveStep(from: HistoryStep[], to: HistoryStep[]) {
+    if (!this.editor.isReady) return
+    const step = from.pop()
+    if (!step) return
+    const { object, transform, revision } = step
+    if (transform) {
+      step.transform = readTransform(object)
+      applyTransform(object, transform)
+      this.editor.select(object)
+    } else if (object.parent) {
+      if (this.editor.selection === object) this.editor.select(null)
+      this.glbObjects.remove(object)
+    } else {
+      this.glbObjects.add(object)
+      this.editor.select(object)
+    }
+    // 內容和那個版本完全相同。如果剛好是存檔時的版本，就不會再提醒儲存。
+    step.revision = this.currentRevision
+    this.currentRevision = revision
+    to.push(step)
+    this.reportHistory()
+    this.requestRender()
+  }
+
+  private reportHistory() {
+    this.callbacks.onHistoryChange({
+      canUndo: this.undoSteps.length > 0,
+      canRedo: this.redoSteps.length > 0,
+    })
   }
 
   private clearHistory() {
-    for (let step = this.history.pop(); step; step = this.history.pop()) {
-      if (step.kind === 'remove') this.disposeGlb(step.object)
-    }
-    this.callbacks.onCanUndoChange(false)
+    this.discardSteps(this.undoSteps)
+    this.discardSteps(this.redoSteps)
+    this.reportHistory()
+  }
+
+  /** 清空步驟，並釋放只有這些步驟還在使用的物件。 */
+  private discardSteps(steps: HistoryStep[]) {
+    this.disposeGlbs(getDetachedObjects(steps.splice(0)))
   }
 
   private removeIfcModel() {
@@ -363,22 +399,19 @@ export class Viewer {
     this.ifcSource = null
   }
 
-  private removeGlb(object: Object3D) {
-    this.glbObjects.remove(object)
-    this.disposeGlb(object)
+  /** 釋放已經移出場景的物件，以及沒有其他物件使用的模型。 */
+  private disposeGlbs(objects: Object3D[]) {
+    objects.forEach(disposeGlbObject)
+    const assetsInUse = this.getGlbAssets()
+    for (const asset of getAssets(objects)) {
+      if (!assetsInUse.includes(asset)) disposeGlbAsset(asset)
+    }
   }
 
-  private disposeGlb(object: Object3D) {
-    const { asset } = object.userData as GlbObjectInfo
-    disposeGlbObject(object)
-    if (!this.getGlbAssets().includes(asset)) disposeGlbAsset(asset)
-  }
-
-  /** 還在使用的模型，包含已經刪除但可以復原的物件。 */
+  /** 還在使用的模型，包含不在場景裡、但可以復原或重做的物件。 */
   private getGlbAssets(): GlbAsset[] {
-    const removed = this.history.filter((step) => step.kind === 'remove')
-    const objects = [...this.glbObjects.children, ...removed.map((step) => step.object)]
-    return objects.map((object) => (object.userData as GlbObjectInfo).asset)
+    const detached = getDetachedObjects([...this.undoSteps, ...this.redoSteps])
+    return getAssets([...this.glbObjects.children, ...detached])
   }
 
   /**
@@ -508,6 +541,16 @@ export class Viewer {
     // setSize 會清空畫布，立刻重畫才不會閃爍。
     this.render()
   }
+}
+
+/** 步驟裡不在場景中的物件。只有 GLB 物件可以加入或刪除，所以一定是 GLB 物件。 */
+function getDetachedObjects(steps: HistoryStep[]): Object3D[] {
+  return [...new Set(steps.map((step) => step.object))].filter((object) => !object.parent)
+}
+
+/** 這些 GLB 物件使用的模型，不重複。 */
+function getAssets(objects: Object3D[]): GlbAsset[] {
+  return [...new Set(objects.map((object) => (object.userData as GlbObjectInfo).asset))]
 }
 
 /** 空場景的格線，中央的兩條線顏色較深，配合座標軸標示原點。 */

@@ -18,7 +18,7 @@ import { useCtrlShortcut } from './useCtrlShortcut'
 import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo } from './viewer/sceneObject'
-import type { Viewer } from './viewer/Viewer'
+import type { HistoryState, Viewer } from './viewer/Viewer'
 import { Viewport } from './viewer/Viewport'
 
 const IFC_STAGE_LABELS: Record<IfcProgress['stage'], string> = {
@@ -40,7 +40,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
-  const [canUndo, setCanUndo] = useState(false)
+  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
   const [question, setQuestion] = useState<{
     message: string
@@ -49,10 +49,10 @@ export function App() {
   const busy = saving || !!loading || !!question
 
   useCtrlShortcut('s', () => void saveProject())
-  useCtrlShortcut('z', () => {
-    // 對話框開著時，場景要保持不變。
-    if (!question) viewerRef.current?.undo()
-  })
+  useCtrlShortcut('z', undo)
+  useCtrlShortcut('z', redo, true)
+  // Windows 習慣用 Ctrl+Y。
+  useCtrlShortcut('y', redo)
   useUnloadWarning(() => viewerRef.current?.hasUnsavedChanges ?? false)
 
   useEffect(() => {
@@ -225,6 +225,15 @@ export function App() {
     setLoading({ fileName, label: IFC_STAGE_LABELS[stage], ratio })
   }
 
+  // 對話框開著時，場景要保持不變。
+  function undo() {
+    if (!question) viewerRef.current?.undo()
+  }
+
+  function redo() {
+    if (!question) viewerRef.current?.redo()
+  }
+
   function handleModeChange(nextMode: TransformMode) {
     setMode(nextMode)
     viewerRef.current?.setTransformMode(nextMode)
@@ -282,11 +291,19 @@ export function App() {
           </button>
           <button
             type="button"
-            disabled={!canUndo || !!loading}
+            disabled={!history.canUndo || !!loading}
             title="Ctrl+Z 或 Cmd+Z"
-            onClick={() => viewerRef.current?.undo()}
+            onClick={undo}
           >
             上一步
+          </button>
+          <button
+            type="button"
+            disabled={!history.canRedo || !!loading}
+            title="Ctrl+Shift+Z、Ctrl+Y 或 Cmd+Shift+Z"
+            onClick={redo}
+          >
+            下一步
           </button>
         </div>
         <input ref={ifcInputRef} type="file" accept=".ifc" hidden onChange={handleInputChange} />
@@ -314,7 +331,7 @@ export function App() {
         <Viewport
           viewerRef={viewerRef}
           onSelectionChange={setSelection}
-          onCanUndoChange={setCanUndo}
+          onHistoryChange={setHistory}
         />
         {!model && !selection && !loading && !dragging && (
           <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
