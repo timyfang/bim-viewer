@@ -307,12 +307,16 @@ export class Viewer {
     const { x, z } = this.controls.target
     object.position.set(x, this.grid.position.y, z)
 
-    const occupied = this.glbObjects.children.map((other) => new Box3().setFromObject(other))
+    const others = this.glbObjects.children.map((other) => new Box3().setFromObject(other))
     const box = new Box3().setFromObject(object)
-    const step = new Vector3(Math.max(box.getSize(new Vector3()).x * 1.1, 0.01), 0, 0)
-    while (occupied.some((other) => other.intersectsBox(box))) {
-      object.position.add(step)
-      box.translate(step)
+    const gap = Math.max(box.getSize(new Vector3()).x * 0.1, 0.01)
+    // 每次直接移到擋住的物件旁邊。每個物件最多擋一次，所以次數不會超過物件數量。
+    for (let i = 0; i < others.length; i++) {
+      const blocker = others.find((other) => other.intersectsBox(box))
+      if (!blocker) break
+      const offset = new Vector3(blocker.max.x - box.min.x + gap, 0, 0)
+      object.position.add(offset)
+      box.translate(offset)
     }
   }
 

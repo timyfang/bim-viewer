@@ -1,4 +1,4 @@
-import { Raycaster, Vector2, type Camera, type Object3D, type Scene } from 'three'
+import { MathUtils, Raycaster, Vector2, type Camera, type Object3D, type Scene } from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { highlight } from './highlight'
@@ -9,6 +9,8 @@ export type TransformMode = 'translate' | 'rotate' | 'scale'
 const CLICK_TOLERANCE = 5
 /** 縮放控制桿拉過中心時，比例會變成零或負數，物件會消失或翻面。 */
 const MIN_SCALE = 0.01
+/** 從控制桿正中心開始拖曳時，除以接近零的距離，比例會暴增到 10 的 13 次方。 */
+const MAX_SCALE = 100
 
 interface ObjectEditorOptions {
   scene: Scene
@@ -45,7 +47,7 @@ export class ObjectEditor {
       orbit.enabled = !value
     })
     this.transform.addEventListener('objectChange', () => {
-      this.limitScale()
+      if (this.transform.getMode() === 'scale') this.limitScale()
       options.onObjectChange()
     })
     scene.add(this.transform.getHelper())
@@ -124,7 +126,10 @@ export class ObjectEditor {
   }
 
   private limitScale() {
-    this.selected?.scale.clampScalar(MIN_SCALE, Infinity)
+    const limit = (value: number) =>
+      Number.isNaN(value) ? 1 : MathUtils.clamp(value, MIN_SCALE, MAX_SCALE)
+    const scale = this.selected?.scale
+    scale?.set(limit(scale.x), limit(scale.y), limit(scale.z))
   }
 
   /** 找出游標下最前面的可選取物件。 */
