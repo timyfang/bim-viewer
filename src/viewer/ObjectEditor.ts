@@ -55,6 +55,8 @@ export class ObjectEditor {
     const { scene, camera, canvas, orbit, requestRender } = options
 
     this.transform = new TransformControls(camera, canvas)
+    // 依照 BIM 的習慣，紅、綠、藍是 X、Y、Z，藍色朝上。three.js 朝上的是 Y 軸。
+    this.transform.setColors(0xff0000, 0x0000ff, 0x00ff00, 0xffff00)
     this.transform.addEventListener('change', requestRender)
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       orbit.enabled = !value
@@ -187,8 +189,9 @@ export class ObjectEditor {
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
     if (!this.selected || !this.isReady) return
-    // 對話框開著時，按鍵是給對話框的。
-    if (event.target instanceof Element && event.target.closest('dialog')) return
+    // 這些按鍵是給對話框或文字欄位的，在欄位裡按 Backspace 不能刪除物件。
+    const { target } = event
+    if (target instanceof Element && target.closest('dialog, input[type="text"]')) return
     if (event.key === 'Escape') this.select(null)
     // Mac 鍵盤的刪除鍵是 Backspace。
     if (event.key === 'Delete' || event.key === 'Backspace') this.options.onDeleteKey()

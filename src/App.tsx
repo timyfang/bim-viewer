@@ -19,7 +19,7 @@ import { useCtrlShortcut } from './useCtrlShortcut'
 import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo, SceneObjectItem } from './viewer/sceneObject'
-import type { HistoryState, Viewer } from './viewer/Viewer'
+import type { HistoryState, SelectionTransform, Viewer } from './viewer/Viewer'
 import { Viewport } from './viewer/Viewport'
 
 const IFC_STAGE_LABELS: Record<IfcProgress['stage'], string> = {
@@ -42,7 +42,7 @@ export function App() {
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
   const [objects, setObjects] = useState<SceneObjectItem[]>([])
-  const [scale, setScale] = useState(1)
+  const [transform, setTransform] = useState<SelectionTransform>({ position: [0, 0, 0], scale: 1 })
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
   const [question, setQuestion] = useState<{
@@ -343,7 +343,7 @@ export function App() {
           <Viewport
             viewerRef={viewerRef}
             onSelectionChange={setSelection}
-            onScaleChange={setScale}
+            onTransformChange={setTransform}
             onHistoryChange={setHistory}
             onObjectsChange={setObjects}
           />
@@ -357,8 +357,9 @@ export function App() {
             <SelectionToolbar
               selection={selection}
               mode={mode}
-              scale={scale}
+              transform={transform}
               onModeChange={handleModeChange}
+              onPositionChange={(position) => viewerRef.current?.moveSelectionTo(position)}
               onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
               onScaleFinish={() => viewerRef.current?.finishScaling()}
               onDelete={() => viewerRef.current?.deleteSelection()}

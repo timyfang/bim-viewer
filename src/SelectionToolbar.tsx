@@ -1,6 +1,9 @@
+import { PositionFields } from './PositionFields'
 import { ScaleSlider } from './ScaleSlider'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo } from './viewer/sceneObject'
+import type { Vector3Tuple } from './viewer/sceneSnapshot'
+import type { SelectionTransform } from './viewer/Viewer'
 
 const MODES: { mode: TransformMode; label: string }[] = [
   { mode: 'translate', label: '移動' },
@@ -11,8 +14,9 @@ const MODES: { mode: TransformMode; label: string }[] = [
 interface SelectionToolbarProps {
   selection: SceneObjectInfo
   mode: TransformMode
-  scale: number
+  transform: SelectionTransform
   onModeChange: (mode: TransformMode) => void
+  onPositionChange: (position: Vector3Tuple) => void
   onScaleChange: (scale: number) => void
   onScaleFinish: () => void
   onDelete: () => void
@@ -21,16 +25,24 @@ interface SelectionToolbarProps {
 export function SelectionToolbar({
   selection,
   mode,
-  scale,
+  transform,
   onModeChange,
+  onPositionChange,
   onScaleChange,
   onScaleFinish,
   onDelete,
 }: SelectionToolbarProps) {
   return (
     <div className="selection-toolbar">
+      {mode === 'translate' && (
+        <PositionFields
+          label={selection.kind === 'ifc' ? '中心座標' : '底部中心座標'}
+          position={transform.position}
+          onChange={onPositionChange}
+        />
+      )}
       {mode === 'scale' && (
-        <ScaleSlider scale={scale} onChange={onScaleChange} onFinish={onScaleFinish} />
+        <ScaleSlider scale={transform.scale} onChange={onScaleChange} onFinish={onScaleFinish} />
       )}
       <div className="toolbar-row">
         <div className="selection-info">

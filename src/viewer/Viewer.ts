@@ -32,6 +32,7 @@ import {
 } from '../glb/glbAsset'
 import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
+import { fromIfcAxes, toIfcAxes } from './coordinates'
 import { getAverageScale, ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo, SceneObjectItem } from './sceneObject'
 import {
@@ -40,6 +41,7 @@ import {
   readState,
   type ObjectState,
   type SceneSnapshot,
+  type Vector3Tuple,
 } from './sceneSnapshot'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
@@ -66,10 +68,17 @@ export interface HistoryState {
   canRedo: boolean
 }
 
+/** 選取的物件目前的位置和大小，顯示在工具列。 */
+export interface SelectionTransform {
+  /** IFC 座標系，Z 軸朝上。 */
+  position: Vector3Tuple
+  /** 是原始大小的幾倍。 */
+  scale: number
+}
+
 export interface ViewerCallbacks {
   onSelectionChange: (selection: SceneObjectInfo | null) => void
-  /** 選取的物件目前是原始大小的幾倍。 */
-  onScaleChange: (scale: number) => void
+  onTransformChange: (transform: SelectionTransform) => void
   onHistoryChange: (history: HistoryState) => void
   onObjectsChange: (objects: SceneObjectItem[]) => void
 }
@@ -119,6 +128,8 @@ export class Viewer {
     sun.position.set(10, 20, 8)
     const sky = new HemisphereLight(0xffffff, 0x9aa5b1, 1.7)
     this.glbObjects.name = 'GLB'
+    // 座標軸也用 IFC 的方向，藍色的 Z 軸朝上。
+    this.axes.rotation.x = -Math.PI / 2
     this.scene.add(sky, sun, this.grid, this.axes, this.glbObjects)
 
     this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(19)
@@ -136,7 +147,7 @@ export class Viewer {
       requestRender: this.requestRender,
       onSelectionChange: (object) => {
         callbacks.onSelectionChange(object && (object.userData as SceneObjectInfo))
-        this.reportScale()
+        this.reportTransform()
       },
       onDragStart: (object) => {
         this.dragStart = {
@@ -147,7 +158,7 @@ export class Viewer {
       },
       onObjectChange: () => {
         this.markChanged()
-        this.reportScale()
+        this.reportTransform()
       },
       onDragEnd: () => {
         const step = this.dragStart
@@ -346,6 +357,19 @@ export class Viewer {
     this.editor.setMode(mode)
   }
 
+  /** 把選取的物件移到指定的位置，使用 IFC 座標系。 */
+  moveSelectionTo(position: Vector3Tuple) {
+    const object = this.editor.selection
+    if (!object || !this.editor.isReady) return
+    const before = readState(object)
+    object.position.fromArray(fromIfcAxes(position))
+    if (isSameTransform(before, readState(object))) return
+    this.record({ object, state: before, revision: this.currentRevision })
+    this.markChanged()
+    this.reportTransform()
+    this.requestRender()
+  }
+
   /** 用拉桿縮放選取的物件。拖動期間連續呼叫，放開時呼叫 finishScaling()，整段算一個步驟。 */
   scaleSelection(scale: number) {
     this.editor.scaleTo(scale)
@@ -405,9 +429,13 @@ export class Viewer {
     )
   }
 
-  private reportScale() {
+  private reportTransform() {
     const object = this.editor.selection
-    if (object) this.callbacks.onScaleChange(getAverageScale(object))
+    if (!object) return
+    this.callbacks.onTransformChange({
+      position: toIfcAxes(object.position.toArray()),
+      scale: getAverageScale(object),
+    })
   }
 
   /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */
@@ -438,7 +466,7 @@ export class Viewer {
     step.revision = this.currentRevision
     this.currentRevision = revision
     to.push(step)
-    this.reportScale()
+    this.reportTransform()
     this.reportHistory()
     this.reportObjects()
     this.requestRender()

@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent } from 'react'
  */
 export function useCtrlShortcut(letter: string, onPress: () => void, shift = false) {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.shiftKey !== shift || !isShortcut(event, letter)) return
+    if (event.shiftKey !== shift || !isCtrlShortcut(event, letter)) return
     event.preventDefault()
     // 按住不放會連續觸發，只處理第一次。
     if (!event.repeat) onPress()
@@ -19,7 +19,8 @@ export function useCtrlShortcut(letter: string, onPress: () => void, shift = fal
   }, [])
 }
 
-function isShortcut(event: KeyboardEvent, letter: string) {
+/** 是不是 Ctrl（macOS 是 Cmd）加 letter，不檢查 Shift。 */
+export function isCtrlShortcut(event: KeyboardEvent, letter: string): boolean {
   const { key, code, ctrlKey, metaKey, altKey } = event
   if (!(ctrlKey || metaKey) || altKey) return false
   // 使用注音等輸入法時，key 可能不是英文字母，改看實體按鍵。

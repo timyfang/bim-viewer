@@ -326,6 +326,45 @@ button:disabled {
   gap: 20px;
 }
 
+.position-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.axis-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+/* 和控制桿的箭頭同色。 */
+.axis-x {
+  color: #c62828;
+}
+
+.axis-y {
+  color: #2e7d32;
+}
+
+.axis-z {
+  color: #1d4ed8;
+}
+
+.axis-field input {
+  width: 84px;
+  padding: 4px 6px;
+  border: 1px solid #b8c1cc;
+  border-radius: 6px;
+  color: #1f2933;
+  font: inherit;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .scale-slider {
   display: flex;
   align-items: center;
