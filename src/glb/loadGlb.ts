@@ -27,14 +27,25 @@ export async function readGlbSource(main: File, companions: File[]): Promise<Sou
     throw new Error('只支援 glTF 2.0，這個檔案的版本不同。')
   }
 
-  const names = new Set(getExternalUris(json).map(toFileName))
+  const names = [...new Set(getExternalUris(json).map(normalizeUri))].map(toFileName)
+  // 選取檔案時拿不到資料夾路徑，同名的檔案無法對應，寧可拒絕也不要用錯貼圖。
+  const ambiguous = names.find(
+    (name, index) =>
+      names.indexOf(name) !== index || companions.filter((file) => file.name === name).length > 1,
+  )
+  if (ambiguous) {
+    throw new Error(
+      `有多個檔案都叫 ${ambiguous}，無法分辨模型要用哪一個。請改成不同的檔名，或改用 .glb。`,
+    )
+  }
+
   const available = new Map(companions.map((file) => [file.name, file]))
-  const missing = [...names].filter((name) => !available.has(name))
+  const missing = names.filter((name) => !available.has(name))
   if (missing.length > 0) {
     throw new Error(`缺少 ${missing.join('、')}，請和模型檔一起選取。`)
   }
 
-  const referenced = [...names].map((name) => readSourceFile(available.get(name)!))
+  const referenced = names.map((name) => readSourceFile(available.get(name)!))
   return [source, ...(await Promise.all(referenced))]
 }
 
@@ -126,6 +137,11 @@ function getExternalUris({ buffers = [], images = [] }: GltfJson): string[] {
   return [...buffers, ...images].flatMap(({ uri }) =>
     uri && !uri.startsWith('data:') ? [uri] : [],
   )
+}
+
+/** 同一個檔案可能有不同寫法，例如 a.png 和 ./a.png。 */
+function normalizeUri(uri: string): string {
+  return uri.replace(/^(\.\/)+/, '')
 }
 
 /** 選取檔案時拿不到資料夾路徑，所以只比對檔名。 */
