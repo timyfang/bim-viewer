@@ -1,0 +1,327 @@
+// 在指定的瀏覽器走一遍完整流程，用來確認不同品牌和版本都能使用。
+// 用法：npm run build && npm run test:browser -- "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+// 使用暫存的設定檔，不會動到原本的瀏覽器資料。操作都是送出滑鼠和鍵盤事件，結果從畫面上的文字讀取。
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve as resolvePath } from 'node:path'
+import { strFromU8, unzipSync } from 'fflate'
+import { preview } from 'vite'
+
+const [browserPath, ...browserFlags] = process.argv.slice(2)
+if (!browserPath || !existsSync(browserPath)) {
+  console.error('請指定瀏覽器的執行檔，例如 npm run test:browser -- /usr/bin/microsoft-edge')
+  process.exit(1)
+}
+
+// 範例的視角會依視窗大小調整，固定大小，下面的座標才會對到同樣的位置。
+const VIEWPORT = { width: 1100, height: 768 }
+const WALL = { x: 687, y: 481 }
+const MOVE_HANDLE = { x: 748, y: 502 }
+const ROTATE_HANDLE = { x: 740, y: 538 }
+const CTRL = 2
+const SAMPLES = resolvePath('public/samples')
+
+const folder = await mkdtemp(join(tmpdir(), 'bim-viewer-'))
+const server = await preview({ preview: { port: 0, host: 'localhost' }, logLevel: 'silent' })
+const url = server.resolvedUrls.local[0]
+const browser = spawn(
+  browserPath,
+  [
+    '--headless',
+    '--remote-debugging-pipe',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    `--user-data-dir=${join(folder, 'profile')}`,
+    ...browserFlags,
+  ],
+  { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
+)
+const browserClosed = new Promise((resolve) => browser.once('exit', resolve))
+
+const problems = []
+const pending = new Map()
+let lastId = 0
+let sessionId
+let received = ''
+browser.stdio[4].on('data', (chunk) => {
+  received += chunk
+  const messages = received.split('\0')
+  received = messages.pop()
+  for (const message of messages.map((text) => JSON.parse(text))) {
+    if (message.id) {
+      const { resolve, reject } = pending.get(message.id)
+      pending.delete(message.id)
+      if (message.error) reject(new Error(message.error.message))
+      else resolve(message.result)
+    } else if (message.method === 'Runtime.exceptionThrown') {
+      const { exceptionDetails } = message.params
+      problems.push(exceptionDetails.exception?.description ?? exceptionDetails.text)
+    } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+      problems.push(message.params.args.map((arg) => arg.description ?? arg.value).join(' '))
+    } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
+      problems.push(message.params.entry.text)
+    }
+  }
+})
+
+/** 對整個瀏覽器下指令。 */
+function sendToBrowser(method, params = {}, session = undefined) {
+  const id = ++lastId
+  browser.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId: session })}\0`)
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }))
+}
+
+/** 對測試的分頁下指令。 */
+const send = (method, params) => sendToBrowser(method, params, sessionId)
+
+async function evaluate(expression) {
+  const options = { expression, awaitPromise: true, returnByValue: true }
+  const { result, exceptionDetails } = await send('Runtime.evaluate', options)
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+  return result.value
+}
+
+async function waitFor(description, expression, seconds = 60) {
+  const deadline = Date.now() + seconds * 1000
+  while (!(await evaluate(expression))) {
+    if (Date.now() > deadline) throw new Error(`等不到：${description}。畫面訊息：${await getError()}`)
+    await wait(100)
+  }
+}
+
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
+const getError = () => evaluate(`document.querySelector('.error-banner p')?.textContent ?? '沒有'`)
+const getPosition = () =>
+  evaluate(`[...document.querySelectorAll('.axis-field input')].map((input) => input.value).join()`)
+const getSelection = () => evaluate(`document.querySelector('.selection-name')?.textContent ?? ''`)
+const countRows = () => evaluate(`document.querySelectorAll('.object-row').length`)
+
+async function mouse(type, { x, y }, buttons) {
+  const button = type === 'mouseMoved' ? 'none' : 'left'
+  await send('Input.dispatchMouseEvent', { type, x, y, button, buttons, clickCount: 1 })
+}
+
+async function click(point) {
+  await mouse('mouseMoved', point, 0)
+  await mouse('mousePressed', point, 1)
+  await mouse('mouseReleased', point, 0)
+  await wait(300)
+}
+
+async function drag(from, dx, dy) {
+  await mouse('mouseMoved', from, 0)
+  await mouse('mousePressed', from, 1)
+  for (const ratio of [0.25, 0.5, 0.75, 1]) {
+    await mouse('mouseMoved', { x: from.x + dx * ratio, y: from.y + dy * ratio }, 1)
+    await wait(30)
+  }
+  await mouse('mouseReleased', { x: from.x + dx, y: from.y + dy }, 0)
+  await wait(300)
+}
+
+/** 元素在畫面上的中心。 */
+function locate(element) {
+  return evaluate(`(() => {
+    const { left, top, width, height } = (${element}).getBoundingClientRect()
+    return { x: left + width / 2, y: top + height / 2 }
+  })()`)
+}
+
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((item) => item.textContent.trim() === '${text}')`
+const row = (name) =>
+  `[...document.querySelectorAll('.object-row')].find((item) => item.textContent === '${name}')`
+const clickElement = async (element) => click(await locate(element))
+
+async function press(key, code, modifiers = 0) {
+  const keyCode = { Delete: 46, Enter: 13 }[key] ?? key.toUpperCase().charCodeAt(0)
+  const event = { key, code, modifiers, windowsVirtualKeyCode: keyCode }
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
+  await wait(300)
+}
+
+async function openPage() {
+  await send('Page.navigate', { url })
+  await waitFor('頁面載入', `document.readyState === 'complete' && !!${button('載入範例模型')}`)
+}
+
+/** 在檔案選擇欄位選取磁碟上的檔案。extension 是欄位接受的第一種副檔名。 */
+async function chooseFile(extension, path) {
+  const { root } = await send('DOM.getDocument')
+  const selector = `input[type="file"][accept^="${extension}"]`
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector })
+  await send('DOM.setFileInputFiles', { nodeId, files: [path] })
+}
+
+async function openProject(path) {
+  await openPage()
+  await chooseFile('.zip', path)
+  await waitFor('專案開啟完成', `document.querySelectorAll('.object-row').length === 12`)
+  await wait(1000)
+}
+
+/** 模擬不支援直接寫入檔案的瀏覽器，按 Ctrl+S 下載專案檔，回傳路徑。 */
+async function downloadProject() {
+  const downloadPath = join(folder, 'downloads')
+  await mkdir(downloadPath)
+  await sendToBrowser('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath })
+  await evaluate('delete window.showSaveFilePicker')
+  await press('s', 'KeyS', CTRL)
+  for (let i = 0; i < 300; i++) {
+    const name = (await readdir(downloadPath)).find((file) => file.endsWith('.zip'))
+    if (name) return join(downloadPath, name)
+    await wait(100)
+  }
+  throw new Error(`沒有下載專案檔。畫面訊息：${await getError()}`)
+}
+
+const readManifest = async (path) =>
+  JSON.parse(strFromU8(unzipSync(await readFile(path))['project.json']))
+
+async function step(name, run) {
+  await run()
+  assert.deepEqual(problems, [], 'console 不能有錯誤')
+  console.log(`  ✓ ${name}`)
+}
+
+async function runAll() {
+  const { product, userAgent } = await sendToBrowser('Browser.getVersion')
+  console.log(`${product}，${userAgent}`)
+  const { targetId } = await sendToBrowser('Target.createTarget', { url: 'about:blank' })
+  const attached = await sendToBrowser('Target.attachToTarget', { targetId, flatten: true })
+  sessionId = attached.sessionId
+  for (const domain of ['Page', 'Runtime', 'Log', 'DOM']) await send(`${domain}.enable`)
+  await send('Emulation.setDeviceMetricsOverride', {
+    ...VIEWPORT,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+
+  const renderer = await evaluate(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const info = gl?.getExtension('WEBGL_debug_renderer_info')
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '不明'
+  })()`)
+  console.log(`繪圖：${renderer}`)
+  await step('開啟頁面', openPage)
+  await step('載入範例模型', async () => {
+    await clickElement(button('載入範例模型'))
+    await waitFor('範例載入完成', `document.querySelectorAll('.object-row').length === 12`)
+    await wait(1000)
+  })
+  await step('在 3D 畫面點選左牆', async () => {
+    await click(WALL)
+    assert.equal(await getSelection(), 'house - outer wall - house left')
+    assert.equal(await getPosition(), '3.100,6.000,1.563')
+  })
+  await step('拖控制桿移動，Ctrl+Z 復原，Ctrl+Y 重做', async () => {
+    await drag(MOVE_HANDLE, 63, 22)
+    const moved = await getPosition()
+    assert.notEqual(moved, '3.100,6.000,1.563')
+    await press('z', 'KeyZ', CTRL)
+    assert.equal(await getPosition(), '3.100,6.000,1.563')
+    await press('y', 'KeyY', CTRL)
+    assert.equal(await getPosition(), moved)
+  })
+  await step('拖控制桿旋轉', async () => {
+    await clickElement(button('旋轉'))
+    await drag(ROTATE_HANDLE, 50, 0)
+  })
+  await step('用拉桿縮放', async () => {
+    await clickElement(button('縮放'))
+    await drag(await locate(`document.querySelector('.scale-slider input')`), -28, 0)
+    assert.notEqual(await evaluate(`document.querySelector('.scale-value').textContent`), '100%')
+  })
+  await step('隱藏屋頂', async () => {
+    await clickElement(`${row('house - roof - slab left')}.querySelector('.icon-button')`)
+    assert.equal(await evaluate(`document.querySelectorAll('.object-name:disabled').length`), 1)
+  })
+  await writeFile(`${folder}/edited.png`, await screenshot())
+
+  const saved = join(folder, 'saved.zip')
+  await step('Ctrl+S 直接寫入檔案，第二次不再詢問位置', async () => {
+    // 無法操作系統的選檔視窗，改用瀏覽器內部的檔案，寫入的方式相同。
+    await evaluate(`
+      window.asked = 0
+      window.showSaveFilePicker = async () => {
+        window.asked++
+        const folder = await navigator.storage.getDirectory()
+        return (window.handle = await folder.getFileHandle('project.zip', { create: true }))
+      }
+    `)
+    for (let i = 0; i < 2; i++) {
+      await press('s', 'KeyS', CTRL)
+      await waitFor('存檔完成', `/已儲存/.test(document.querySelector('.save-notice')?.textContent)`)
+    }
+    assert.equal(await evaluate('window.asked'), 1)
+    const dataUrl = await evaluate(`window.handle.getFile().then((file) => new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.readAsDataURL(file)
+    }))`)
+    await writeFile(saved, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'))
+  })
+  await step('重新整理後開啟專案，隱藏的屋頂維持隱藏', async () => {
+    await openProject(saved)
+    assert.equal(await evaluate(`document.querySelectorAll('.object-name:disabled').length`), 1)
+  })
+  await step('不支援直接寫入時改為下載，內容和第一次存檔完全相同', async () => {
+    const downloaded = await downloadProject()
+    assert.deepEqual(await readManifest(downloaded), await readManifest(saved))
+    await openProject(downloaded)
+  })
+  await step('刪除樹，再復原', async () => {
+    await clickElement(`${row('BasePalmTree01')}.querySelector('.object-name')`)
+    assert.equal(await getPosition(), '2.200,11.200,-1.300')
+    await press('Delete', 'Delete')
+    assert.equal(await countRows(), 11)
+    await press('z', 'KeyZ', CTRL)
+    assert.equal(await countRows(), 12)
+    assert.equal(await getPosition(), '2.200,11.200,-1.300')
+  })
+  await step('輸入座標', async () => {
+    await clickElement(`document.querySelector('.axis-field input')`)
+    await send('Input.insertText', { text: '-3.5' })
+    await press('Enter', 'Enter')
+    assert.equal(await getPosition(), '-3.500,11.200,-1.300')
+  })
+  await step('用檔案加入 GLB', async () => {
+    await chooseFile('.glb', join(SAMPLES, 'BasePalmTree01.glb'))
+    await waitFor('GLB 載入完成', `document.querySelectorAll('.object-row').length === 13`)
+  })
+  await step('有未儲存的變更時，換另一個 IFC 前先詢問', async () => {
+    await chooseFile('.ifc', join(SAMPLES, 'wall-with-opening-and-window.ifc'))
+    await waitFor('詢問視窗', `!!document.querySelector('dialog[open]')`)
+    await clickElement(button('不儲存'))
+    // 新的 IFC 有 2 個構件，加上保留的 2 棵樹。
+    await waitFor('IFC 載入完成', `document.querySelectorAll('.object-row').length === 4`)
+  })
+}
+
+async function screenshot() {
+  const { data } = await send('Page.captureScreenshot', { format: 'png' })
+  return Buffer.from(data, 'base64')
+}
+
+try {
+  await runAll()
+  console.log('全部通過')
+} catch (error) {
+  console.error(`  ✗ ${error.message}`)
+  if (problems.length > 0) console.error(problems.join('\n'))
+  await screenshot().then((png) => writeFile('test-browser-failure.png', png), () => {})
+  process.exitCode = 1
+} finally {
+  if (process.env.SCREENSHOT && existsSync(`${folder}/edited.png`)) {
+    await writeFile(process.env.SCREENSHOT, await readFile(`${folder}/edited.png`))
+  }
+  browser.kill()
+  await browserClosed
+  await server.close()
+  await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
