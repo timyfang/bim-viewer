@@ -14,6 +14,32 @@ body,
 body {
   color: #1f2933;
   font-family: system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button {
+  padding: 5px 12px;
+  border: 1px solid #b8c1cc;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #f1f4f7;
+}
+
+button:focus-visible {
+  outline: 2px solid #1d6fd8;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .app {
@@ -23,8 +49,11 @@ body {
 }
 
 .app-header {
+  display: flex;
   flex: none;
-  padding: 10px 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid #d5dae0;
   background: #fff;
 }
@@ -55,4 +84,91 @@ body {
 .viewport-error {
   margin: 0;
   padding: 24px;
+}
+
+.model-info {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #52606d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty-hint {
+  position: absolute;
+  bottom: 32px;
+  left: 50%;
+  margin: 0;
+  color: #52606d;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.error-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #e5a3a3;
+  border-radius: 8px;
+  background: #fdf1f1;
+  color: #8a1f1f;
+  transform: translateX(-50%);
+}
+
+.error-banner p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error-banner button {
+  flex: none;
+}
+
+.loading-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 320px;
+  max-width: calc(100% - 32px);
+  padding: 16px 20px;
+  border: 1px solid #d5dae0;
+  border-radius: 8px;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.loading-panel p {
+  margin: 0;
+}
+
+.loading-panel progress {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+
+.loading-file {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #1d6fd8;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 18px;
+  pointer-events: none;
 }

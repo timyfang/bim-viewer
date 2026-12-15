@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Viewer } from './Viewer'
 
-export function Viewport() {
+interface ViewportProps {
+  /** 3D 畫面啟動後會填入 Viewer，無法啟動時保持 null。 */
+  viewerRef: RefObject<Viewer | null>
+}
+
+export function Viewport({ viewerRef }: ViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
 
@@ -16,8 +21,12 @@ export function Viewport() {
       setFailed(true)
       return
     }
-    return () => viewer.dispose()
-  }, [])
+    viewerRef.current = viewer
+    return () => {
+      viewerRef.current = null
+      viewer.dispose()
+    }
+  }, [viewerRef])
 
   return (
     <div ref={containerRef} className="viewport">

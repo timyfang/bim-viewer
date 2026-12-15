@@ -1,14 +1,24 @@
 import {
   AxesHelper,
+  Box3,
   Color,
   DirectionalLight,
   GridHelper,
+  Group,
   HemisphereLight,
+  MathUtils,
   PerspectiveCamera,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { disposeIfcModel } from '../ifc/ifcModel'
+
+/** 預設的觀看方向，從模型中心指向相機。 */
+const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
+const GRID_COLOR = 0xc9d0d8
+const GRID_CENTER_COLOR = 0x8a94a0
 
 /**
  * 管理 three.js 的場景、相機和繪製，不依賴 React。
@@ -22,9 +32,10 @@ export class Viewer {
 
   private readonly renderer: WebGLRenderer
   private readonly controls: OrbitControls
-  private readonly grid = new GridHelper(40, 40, 0x8a94a0, 0xc9d0d8)
   private readonly axes = new AxesHelper(2)
   private readonly resizeObserver: ResizeObserver
+  private grid = new GridHelper(40, 40, GRID_CENTER_COLOR, GRID_COLOR)
+  private ifcModel: Group | null = null
   private frameId = 0
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
@@ -33,13 +44,17 @@ export class Viewer {
     container.appendChild(this.renderer.domElement)
 
     this.scene.background = new Color(0xeef1f4)
-    const sun = new DirectionalLight(0xffffff, 2)
+    // 兩盞燈的強度相加不超過 π，最亮的面才不會過曝而偏離 IFC 指定的顏色。
+    const sun = new DirectionalLight(0xffffff, 1.4)
     sun.position.set(10, 20, 8)
-    this.scene.add(new HemisphereLight(0xffffff, 0x9aa5b1, 2), sun, this.grid, this.axes)
+    const sky = new HemisphereLight(0xffffff, 0x9aa5b1, 1.7)
+    this.scene.add(sky, sun, this.grid, this.axes)
 
-    this.camera.position.set(12, 9, 12)
+    this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(19)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
+    // 朝游標位置縮放，不在模型中心的構件也能直接拉近看。
+    this.controls.zoomToCursor = true
     this.controls.addEventListener('change', this.requestRender)
 
     this.resizeObserver = new ResizeObserver(this.resize)
@@ -52,15 +67,88 @@ export class Viewer {
     if (this.frameId === 0) this.frameId = requestAnimationFrame(this.render)
   }
 
+  /** 換上新的 IFC 模型並對準它。原本的 IFC 模型會移除，場景裡的其他物件保留。 */
+  setIfcModel(model: Group) {
+    this.removeIfcModel()
+    this.ifcModel = model
+    this.scene.add(model)
+
+    const bounds = new Box3().setFromObject(model)
+    this.fitGrid(bounds)
+    this.fitCamera(bounds)
+    this.requestRender()
+  }
+
   dispose() {
     cancelAnimationFrame(this.frameId)
     this.resizeObserver.disconnect()
     this.controls.removeEventListener('change', this.requestRender)
     this.controls.dispose()
+    this.removeIfcModel()
     this.grid.dispose()
     this.axes.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
+  }
+
+  private removeIfcModel() {
+    if (!this.ifcModel) return
+    this.scene.remove(this.ifcModel)
+    disposeIfcModel(this.ifcModel)
+    this.ifcModel = null
+  }
+
+  /** 從預設方向看過去，把相機放在剛好能看見整個範圍的距離。 */
+  private fitCamera(bounds: Box3) {
+    const center = bounds.getCenter(new Vector3())
+    const right = new Vector3().crossVectors(this.camera.up, VIEW_DIRECTION).normalize()
+    const up = new Vector3().crossVectors(VIEW_DIRECTION, right)
+    const tanY = Math.tan(MathUtils.degToRad(this.camera.fov / 2))
+    const tanX = tanY * this.camera.aspect
+
+    // 每個角落都要落在視野內，取需要的最遠距離。
+    let distance = 0
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const corner = new Vector3(x, y, z).sub(center)
+          const spread = Math.max(
+            Math.abs(corner.dot(right)) / tanX,
+            Math.abs(corner.dot(up)) / tanY,
+          )
+          distance = Math.max(distance, corner.dot(VIEW_DIRECTION) + spread)
+        }
+      }
+    }
+    distance = Math.max(distance * 1.1, 0.5)
+
+    const radius = bounds.getSize(new Vector3()).length() / 2
+    this.camera.near = MathUtils.clamp(radius / 200, 0.01, 1)
+    this.camera.far = Math.max(2000, radius * 50)
+    this.camera.updateProjectionMatrix()
+    this.camera.position.copy(center).addScaledVector(VIEW_DIRECTION, distance)
+    this.controls.target.copy(center)
+    this.controls.update()
+  }
+
+  /** 把格線移到模型正下方，大小配合模型。座標軸只在空場景時顯示。 */
+  private fitGrid(bounds: Box3) {
+    const size = bounds.getSize(new Vector3())
+    const center = bounds.getCenter(new Vector3())
+    const span = Math.max(size.x, size.z) * 1.5
+    const cell = 10 ** Math.max(0, Math.ceil(Math.log10(span / 100)))
+    const divisions = Math.max(20, Math.ceil(span / cell / 2) * 2)
+
+    this.scene.remove(this.grid)
+    this.grid.dispose()
+    this.grid = new GridHelper(divisions * cell, divisions, GRID_COLOR, GRID_COLOR)
+    this.grid.position.set(
+      Math.round(center.x / cell) * cell,
+      bounds.min.y,
+      Math.round(center.z / cell) * cell,
+    )
+    this.scene.add(this.grid)
+    this.axes.visible = false
   }
 
   private readonly render = () => {
