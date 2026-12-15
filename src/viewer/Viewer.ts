@@ -7,14 +7,30 @@ import {
   Group,
   HemisphereLight,
   MathUtils,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
   PerspectiveCamera,
+  PMREMGenerator,
   Scene,
   Vector3,
   WebGLRenderer,
+  type WebGLRenderTarget,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import {
+  createGlbObject,
+  disposeGlbAsset,
+  disposeGlbObject,
+  hasSameFiles,
+  type GlbAsset,
+  type GlbObjectInfo,
+  type SourceFile,
+} from '../glb/glbAsset'
+import { disposeIfcModel } from '../ifc/ifcModel'
 import { ObjectEditor, type TransformMode } from './ObjectEditor'
+import type { SceneObjectInfo } from './sceneObject'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
 const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
@@ -38,12 +54,14 @@ export class Viewer {
   private readonly resizeObserver: ResizeObserver
   private grid = new GridHelper(40, 40, GRID_CENTER_COLOR, GRID_COLOR)
   private ifcModel: Group | null = null
+  private readonly glbObjects = new Group()
+  private environment: WebGLRenderTarget | null = null
   private frameId = 0
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
     private readonly container: HTMLElement,
-    onSelectionChange: (selection: IfcElementInfo | null) => void,
+    onSelectionChange: (selection: SceneObjectInfo | null) => void,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true })
     container.appendChild(this.renderer.domElement)
@@ -53,7 +71,8 @@ export class Viewer {
     const sun = new DirectionalLight(0xffffff, 1.4)
     sun.position.set(10, 20, 8)
     const sky = new HemisphereLight(0xffffff, 0x9aa5b1, 1.7)
-    this.scene.add(sky, sun, this.grid, this.axes)
+    this.glbObjects.name = 'GLB'
+    this.scene.add(sky, sun, this.grid, this.axes, this.glbObjects)
 
     this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(19)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -69,8 +88,10 @@ export class Viewer {
       orbit: this.controls,
       requestRender: this.requestRender,
       onSelectionChange: (object) =>
-        onSelectionChange(object && (object.userData as IfcElementInfo)),
+        onSelectionChange(object && (object.userData as SceneObjectInfo)),
+      onDeleteKey: () => this.deleteSelection(),
     })
+    this.editor.containers.add(this.glbObjects)
 
     this.resizeObserver = new ResizeObserver(this.resize)
     this.resizeObserver.observe(container)
@@ -82,7 +103,7 @@ export class Viewer {
     if (this.frameId === 0) this.frameId = requestAnimationFrame(this.render)
   }
 
-  /** 換上新的 IFC 模型並對準它。原本的 IFC 模型會移除，場景裡的其他物件保留。 */
+  /** 換上新的 IFC 模型並對準它。原本的 IFC 模型會移除，GLB 物件保留。 */
   setIfcModel(model: Group) {
     this.removeIfcModel()
     this.ifcModel = model
@@ -92,6 +113,32 @@ export class Viewer {
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
     this.fitCamera(bounds)
+    this.requestRender()
+  }
+
+  /** 場景裡已經有相同的模型時回傳它，加入第二份就不用重新解析。 */
+  findGlbAsset(files: SourceFile[]): GlbAsset | undefined {
+    return this.getGlbAssets().find((asset) => hasSameFiles(asset.files, files))
+  }
+
+  /** 把 GLB 放到畫面中央的地面上並選取它。 */
+  addGlb(asset: GlbAsset) {
+    this.applyEnvironment(asset)
+    const object = createGlbObject(asset)
+    this.placeOnGround(object, asset.bounds)
+    this.glbObjects.add(object)
+    if (!this.ifcModel && this.glbObjects.children.length === 1) {
+      this.fitCamera(new Box3().setFromObject(object))
+    }
+    this.editor.select(object)
+  }
+
+  /** 刪除選取的 GLB 物件。選取的是 IFC 構件時不做任何事。 */
+  deleteSelection() {
+    const object = this.editor.selection
+    if (!object || (object.userData as SceneObjectInfo).kind !== 'glb') return
+    this.editor.select(null)
+    this.removeGlb(object)
     this.requestRender()
   }
 
@@ -105,6 +152,8 @@ export class Viewer {
     this.controls.removeEventListener('change', this.requestRender)
     this.controls.dispose()
     this.removeIfcModel()
+    for (const object of [...this.glbObjects.children]) this.removeGlb(object)
+    this.environment?.dispose()
     this.grid.dispose()
     this.axes.dispose()
     this.renderer.dispose()
@@ -120,6 +169,57 @@ export class Viewer {
     this.scene.remove(this.ifcModel)
     disposeIfcModel(this.ifcModel)
     this.ifcModel = null
+  }
+
+  private removeGlb(object: Object3D) {
+    const { asset } = object.userData as GlbObjectInfo
+    this.glbObjects.remove(object)
+    disposeGlbObject(object)
+    if (!this.getGlbAssets().includes(asset)) disposeGlbAsset(asset)
+  }
+
+  private getGlbAssets(): GlbAsset[] {
+    return this.glbObjects.children.map((object) => (object.userData as GlbObjectInfo).asset)
+  }
+
+  /**
+   * 金屬材質沒有環境可以反射時會是黑的。
+   * 直接設在材質上，不用 scene.environment，否則 IFC 構件的顏色也會改變。
+   */
+  private applyEnvironment(asset: GlbAsset) {
+    if (!this.environment) {
+      const generator = new PMREMGenerator(this.renderer)
+      const room = new RoomEnvironment()
+      this.environment = generator.fromScene(room)
+      room.dispose()
+      generator.dispose()
+    }
+    const { texture } = this.environment
+    asset.template.traverse((child) => {
+      if (!(child instanceof Mesh)) return
+      for (const material of [child.material].flat()) {
+        if (!(material instanceof MeshStandardMaterial)) continue
+        material.envMap = texture
+        // 非金屬由場景的兩盞燈照亮，再加環境光會過曝，所以強度跟著金屬程度走。
+        // 有金屬貼圖時每個位置不同，取折衷值。
+        material.envMapIntensity = material.metalnessMap ? 0.3 : material.metalness
+      }
+    })
+  }
+
+  /** 放在畫面中央的地面上。位置已經有其他 GLB 物件時，往旁邊移到不重疊為止。 */
+  private placeOnGround(object: Object3D, bounds: Box3) {
+    const size = bounds.getSize(new Vector3())
+    const { x, z } = this.controls.target
+    object.position.set(x, this.grid.position.y + size.y / 2, z)
+
+    const occupied = this.glbObjects.children.map((other) => new Box3().setFromObject(other))
+    const step = Math.max(size.x * 1.1, 0.01)
+    const box = new Box3().setFromCenterAndSize(object.position, size)
+    while (occupied.some((other) => other.intersectsBox(box))) {
+      object.position.x += step
+      box.setFromCenterAndSize(object.position, size)
+    }
   }
 
   /** 從預設方向看過去，把相機放在剛好能看見整個範圍的距離。 */

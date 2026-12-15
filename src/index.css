@@ -128,6 +128,7 @@ button:disabled {
 .error-banner p {
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .error-banner button {
@@ -216,6 +217,16 @@ button:disabled {
   display: flex;
   flex: none;
   gap: 4px;
+}
+
+.delete-button {
+  flex: none;
+  border-color: #e5a3a3;
+  color: #8a1f1f;
+}
+
+.delete-button:hover {
+  background: #fdf1f1;
 }
 
 .mode-buttons button[aria-pressed='true'] {

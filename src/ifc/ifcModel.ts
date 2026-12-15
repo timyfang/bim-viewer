@@ -12,6 +12,7 @@ import type { IfcElementData, IfcPart } from './types'
 
 /** 存在每個構件 Group 的 userData 裡。 */
 export interface IfcElementInfo {
+  kind: 'ifc'
   expressId: number
   type: string
   name: string
@@ -38,7 +39,7 @@ export function createIfcModel(elements: IfcElementData[]): Group {
   for (const { expressId, type, name, center, parts } of elements) {
     const element = new Group()
     element.name = name
-    element.userData = { expressId, type, name } satisfies IfcElementInfo
+    element.userData = { kind: 'ifc', expressId, type, name } satisfies IfcElementInfo
     element.position.fromArray(center)
     for (const part of parts) {
       const geometry = new BufferGeometry()

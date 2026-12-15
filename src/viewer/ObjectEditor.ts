@@ -17,6 +17,8 @@ interface ObjectEditorOptions {
   orbit: OrbitControls
   requestRender: () => void
   onSelectionChange: (object: Object3D | null) => void
+  /** 使用者按下刪除鍵。能不能刪除由外部決定。 */
+  onDeleteKey: () => void
 }
 
 /** 點選物件，並用控制桿移動、旋轉、縮放。 */
@@ -49,6 +51,10 @@ export class ObjectEditor {
     canvas.addEventListener('pointerup', this.handlePointerUp)
     canvas.addEventListener('pointercancel', this.cancelPress)
     window.addEventListener('keydown', this.handleKeyDown)
+  }
+
+  get selection(): Object3D | null {
+    return this.selected
   }
 
   setMode(mode: TransformMode) {
@@ -104,7 +110,10 @@ export class ObjectEditor {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !this.transform.dragging) this.select(null)
+    if (!this.selected || this.transform.dragging) return
+    if (event.key === 'Escape') this.select(null)
+    // Mac 鍵盤的刪除鍵是 Backspace。
+    if (event.key === 'Delete' || event.key === 'Backspace') this.options.onDeleteKey()
   }
 
   private readonly limitScale = () => {

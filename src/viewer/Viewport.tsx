@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { IfcElementInfo } from '../ifc/ifcModel'
+import type { SceneObjectInfo } from './sceneObject'
 import { Viewer } from './Viewer'
 
 interface ViewportProps {
   /** 3D 畫面啟動後會填入 Viewer，無法啟動時保持 null。 */
   viewerRef: RefObject<Viewer | null>
   /** 必須是固定的函式，改變時會重建整個 3D 場景。 */
-  onSelectionChange: (selection: IfcElementInfo | null) => void
+  onSelectionChange: (selection: SceneObjectInfo | null) => void
 }
 
 export function Viewport({ viewerRef, onSelectionChange }: ViewportProps) {

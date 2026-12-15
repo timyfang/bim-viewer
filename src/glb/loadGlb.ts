@@ -1,0 +1,119 @@
+import { Box3, Camera, Light, LoadingManager } from 'three'
+import dracoScriptUrl from 'three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url'
+import dracoWasmUrl from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { GlbAsset, SourceFile } from './glbAsset'
+
+interface GltfJson {
+  asset?: { version?: string }
+  buffers?: { uri?: string }[]
+  images?: { uri?: string }[]
+}
+
+const GLB_MAGIC = 0x46546c67
+const JSON_CHUNK = 0x4e4f534a
+
+/**
+ * 讀取模型檔，並從 companions 找出它引用的 .bin 和貼圖。
+ * 失敗時 Error 的訊息可以直接顯示給使用者。
+ */
+export async function readGlbSource(main: File, companions: File[]): Promise<SourceFile[]> {
+  const data = await main.arrayBuffer()
+  const json = readGltfJson(data)
+  if (!json.asset?.version?.startsWith('2')) {
+    throw new Error('只支援 glTF 2.0，這個檔案的版本不同。')
+  }
+
+  const names = new Set(getExternalUris(json).map(toFileName))
+  const available = new Map(companions.map((file) => [file.name, file]))
+  const missing = [...names].filter((name) => !available.has(name))
+  if (missing.length > 0) {
+    throw new Error(`缺少 ${missing.join('、')}，請和模型檔一起選取。`)
+  }
+
+  const referenced = await Promise.all(
+    [...names].map(async (name) => ({ name, data: await available.get(name)!.arrayBuffer() })),
+  )
+  return [{ name: main.name, data }, ...referenced]
+}
+
+/** 失敗時 Error 的訊息可以直接顯示給使用者。 */
+export async function parseGlb(files: SourceFile[]): Promise<GlbAsset> {
+  const [main, ...referenced] = files
+  const urls = new Map(
+    referenced.map(({ name, data }) => [name, URL.createObjectURL(new Blob([data]))]),
+  )
+  const manager = new LoadingManager()
+  manager.setURLModifier((url) =>
+    /^(blob|data):/.test(url) ? url : (urls.get(toFileName(url)) ?? url),
+  )
+  const dracoLoader = new DRACOLoader()
+  dracoLoader.setDecoderPath({ js: dracoScriptUrl, wasm: dracoWasmUrl })
+  const loader = new GLTFLoader(manager)
+    .setDRACOLoader(dracoLoader)
+    .setMeshoptDecoder(MeshoptDecoder)
+
+  try {
+    const { scene } = await loader.parseAsync(main.data, '')
+    // 檔案附的燈光會改變整個場景的明暗，相機也用不到。
+    const extras = [] as (Light | Camera)[]
+    scene.traverse((child) => {
+      if (child instanceof Light || child instanceof Camera) extras.push(child)
+    })
+    for (const child of extras) child.removeFromParent()
+
+    const bounds = new Box3().setFromObject(scene, true)
+    if (bounds.isEmpty()) throw new GlbContentError('這個檔案裡沒有可以顯示的物件。')
+    return { name: main.name.replace(/\.[^.]+$/, ''), files, template: scene, bounds }
+  } catch (error) {
+    if (error instanceof GlbContentError) throw error
+    console.error(error)
+    const isKtx2 = error instanceof Error && error.message.includes('KTX2')
+    throw new Error(
+      isKtx2 ? '不支援 KTX2 格式的貼圖。' : '無法解析這個 3D 模型，內容可能已損壞。',
+    )
+  } finally {
+    dracoLoader.dispose()
+    for (const url of urls.values()) URL.revokeObjectURL(url)
+  }
+}
+
+class GlbContentError extends Error {}
+
+/** .gltf 本身就是 JSON，.glb 的第一個區塊是 JSON。用內容判斷，不依賴副檔名。 */
+function readGltfJson(data: ArrayBuffer): GltfJson {
+  const view = new DataView(data)
+  let text: ArrayBuffer = data
+  if (data.byteLength >= 20 && view.getUint32(0, true) === GLB_MAGIC) {
+    if (view.getUint32(8, true) > data.byteLength) {
+      throw new Error('GLB 檔案不完整，可能下載或複製時中斷了。')
+    }
+    if (view.getUint32(16, true) !== JSON_CHUNK) {
+      throw new Error('只支援 glTF 2.0，這個檔案的版本不同。')
+    }
+    text = data.slice(20, 20 + view.getUint32(12, true))
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(text)) as GltfJson
+  } catch {
+    throw new Error('這不是有效的 GLB 或 glTF 檔案。')
+  }
+}
+
+function getExternalUris({ buffers = [], images = [] }: GltfJson): string[] {
+  return [...buffers, ...images].flatMap(({ uri }) =>
+    uri && !uri.startsWith('data:') ? [uri] : [],
+  )
+}
+
+/** 選取檔案時拿不到資料夾路徑，所以只比對檔名。 */
+function toFileName(uri: string): string {
+  const name = uri.slice(uri.lastIndexOf('/') + 1)
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
