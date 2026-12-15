@@ -27,6 +27,7 @@ npm install && npm run dev
 | `npm run preview` | 在本機預覽建置結果，網址是 <http://localhost:4173/bim-viewer/> |
 | `npm run samples` | 下載測試檔到 `public/samples/` |
 | `npm test` | 執行自動測試，涵蓋復原、重做和拖曳控制桿 |
+| `npm run test:browser -- <瀏覽器執行檔>` | 建置後，在指定的瀏覽器自動走一遍完整流程 |
 
 ## 測試檔
 
@@ -92,7 +93,7 @@ npm install && npm run dev
 | 純 Web、不需要後端、使用 React | F1–F2 | 完成 |
 | 自動測試 | F4 | 完成 |
 | 線上 Demo | G11 | 完成 |
-| 支援 Chrome / Edge 90+ | F3 | **部分完成**，建置目標已設為 90，但沒有在 Chrome 90 和 Edge 實測 |
+| 支援 Chrome / Edge 90+ | F3 | 完成，在 Chromium 90、Chrome 159 和 Edge 159 實測 |
 
 ## 已知限制
 
@@ -102,9 +103,10 @@ npm install && npm run dev
 |---|---|
 | Chrome 156（Claude 桌面版內建瀏覽器） | 主要的測試環境。系統的選檔視窗和離開提醒視窗在這裡無法操作，改在一般的 Chrome 測試 |
 | 一般的 Chrome | 實測選擇位置儲存、直接覆寫（E8）和離開提醒（E10），都正常 |
-| Edge | 沒有實測，開發用的電腦沒有安裝 |
-| Chrome 90 | 沒有實測。建置目標設為 Chrome 90 和 Edge 90，並檢查過輸出檔沒有常見的較新語法和 API |
+| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，14 個步驟都通過，console 沒有錯誤 |
+| Edge 90 | 沒有實測，找不到官方提供的版本。它和 Chrome 90 使用相同的 Chromium 核心 |
 
+- 沒有硬體加速時，地面的格線會缺一部分，其他顯示正常。新舊版本都一樣。
 - 建置目標只影響 `npm run build`。`npm run dev` 不會轉換語法，舊版瀏覽器請用 `npm run build` 加 `npm run preview`。
 - **web-ifc 固定在 0.0.77，不是最新版**。0.0.78 起的建置設定啟用了 WASM SIMD（Chrome 91+）和原生例外處理（Chrome 95+），不符合題目的 Chrome 90+ 要求。
 

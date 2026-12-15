@@ -12,7 +12,7 @@
 - 把 Vite 的 `build.target` 設為 Chrome 90。web-ifc 的原始碼有 5,060 個 class static block（Chrome 94 才支援的語法），確認輸出檔裡已經沒有。
 - TypeScript 的 `lib` 設為 ES2021，誤用較新的 API 時型別檢查會報錯。
 
-**限制**：沒有在 Chrome 90 實際執行過。
+**驗證**：在 Chromium 90.0.4430.0 實際走完整流程，全部通過。故意不轉換語法再建置一次，同一個瀏覽器就會因為語法錯誤而無法開啟。
 
 ## 2. 題目的 IFC 連結失效
 
