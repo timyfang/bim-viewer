@@ -56,7 +56,8 @@ export class ObjectEditor {
     canvas.addEventListener('pointerdown', this.handlePointerDown)
     canvas.addEventListener('pointermove', this.handlePointerMove)
     canvas.addEventListener('pointerup', this.handlePointerUp)
-    canvas.addEventListener('pointercancel', this.cancelPress)
+    canvas.addEventListener('pointercancel', this.cancelDrag)
+    canvas.addEventListener('lostpointercapture', this.cancelDrag)
     window.addEventListener('keydown', this.handleKeyDown)
   }
 
@@ -89,7 +90,8 @@ export class ObjectEditor {
     canvas.removeEventListener('pointerdown', this.handlePointerDown)
     canvas.removeEventListener('pointermove', this.handlePointerMove)
     canvas.removeEventListener('pointerup', this.handlePointerUp)
-    canvas.removeEventListener('pointercancel', this.cancelPress)
+    canvas.removeEventListener('pointercancel', this.cancelDrag)
+    canvas.removeEventListener('lostpointercapture', this.cancelDrag)
     window.removeEventListener('keydown', this.handleKeyDown)
     scene.remove(this.transform.getHelper())
     this.transform.dispose()
@@ -101,6 +103,8 @@ export class ObjectEditor {
   }
 
   private readonly handlePointerMove = (event: PointerEvent) => {
+    // 在視窗外放開按鍵時，可能收不到 pointerup。
+    if (event.buttons === 0) this.cancelDrag()
     if (!this.pressedAt) return
     const distance = this.pressedAt.distanceTo(new Vector2(event.clientX, event.clientY))
     if (distance > CLICK_TOLERANCE) this.pressedAt = null
@@ -112,8 +116,13 @@ export class ObjectEditor {
     this.select(this.pick(event))
   }
 
-  private readonly cancelPress = () => {
+  /**
+   * 系統中斷指標操作時不會有 pointerup，TransformControls 也沒有處理這種情況。
+   * 不結束拖曳的話，視角會一直鎖住，物件也會繼續跟著游標移動。
+   */
+  private readonly cancelDrag = () => {
     this.pressedAt = null
+    if (this.transform.dragging) this.transform.pointerUp(null)
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
