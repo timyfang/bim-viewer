@@ -133,7 +133,7 @@ export class Viewer {
     this.scene.add(sky, sun, this.grid, this.axes, this.glbObjects)
 
     this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(19)
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.controls = new OrbitControls(this.camera)
     this.controls.enableDamping = true
     // 朝游標位置縮放，不在模型中心的構件也能直接拉近看。
     this.controls.zoomToCursor = true
@@ -169,6 +169,9 @@ export class Viewer {
       onDeleteKey: () => this.deleteSelection(),
     })
     this.editor.containers.add(this.glbObjects)
+    // 要在 ObjectEditor 之後才接上畫布。按下控制桿時會先停用視角控制，它就不會追蹤這次拖曳。
+    // 順序相反的話，拖曳中途取消時，剩下的移動會變成轉動視角。
+    this.controls.connect(this.renderer.domElement)
 
     this.resizeObserver = new ResizeObserver(this.resize)
     this.resizeObserver.observe(container)

@@ -46,6 +46,8 @@ export class ObjectEditor {
   private selected: Object3D | null = null
   private removeHighlight: (() => void) | null = null
   private pressedAt: Vector2 | null = null
+  /** 正在拖控制桿的滑鼠、觸控或觸控筆。 */
+  private dragPointerId: number | null = null
   private enabled = true
   /** 正在用拉桿縮放。 */
   private scaling = false
@@ -54,14 +56,21 @@ export class ObjectEditor {
     this.options = options
     const { scene, camera, canvas, orbit, requestRender } = options
 
+    // 這兩個要在 TransformControls 之前註冊，比它先處理。
+    canvas.addEventListener('pointerdown', this.alignDragPlane, true)
+    canvas.addEventListener('pointermove', this.ignoreOtherPointers, true)
     this.transform = new TransformControls(camera, canvas)
     // 依照 BIM 的習慣，紅、綠、藍是 X、Y、Z，藍色朝上。three.js 朝上的是 Y 軸。
     this.transform.setColors(0xff0000, 0x0000ff, 0x00ff00, 0xffff00)
     this.transform.addEventListener('change', requestRender)
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       orbit.enabled = !value
-      if (!value) options.onDragEnd()
-      else if (this.selected) options.onDragStart(this.selected)
+      if (value) {
+        if (this.selected) options.onDragStart(this.selected)
+      } else {
+        this.dragPointerId = null
+        options.onDragEnd()
+      }
     })
     this.transform.addEventListener('objectChange', () => {
       if (this.transform.getMode() === 'scale') this.limitScale()
@@ -147,6 +156,8 @@ export class ObjectEditor {
   dispose() {
     this.select(null)
     const { canvas, scene } = this.options
+    canvas.removeEventListener('pointerdown', this.alignDragPlane, true)
+    canvas.removeEventListener('pointermove', this.ignoreOtherPointers, true)
     canvas.removeEventListener('pointerdown', this.handlePointerDown)
     canvas.removeEventListener('pointermove', this.handlePointerMove)
     canvas.removeEventListener('pointerup', this.handlePointerUp)
@@ -157,7 +168,26 @@ export class ObjectEditor {
     this.transform.dispose()
   }
 
+  /**
+   * TransformControls 用一個平面計算拖曳距離，但游標停在控制桿上、畫面重繪後，平面才會轉到那個軸的方向。
+   * 觸控沒有停留，按下時平面還是上一次的方向，物件會瞬間跳開。所以按下時先判定軸向並更新平面。
+   */
+  private readonly alignDragPlane = (event: PointerEvent) => {
+    const { x, y } = this.getPointer(event)
+    // 型別定義寫成 PointerEvent，實際上要傳的是換算過的座標。
+    this.transform.pointerHover({ x, y, button: event.button } as unknown as PointerEvent)
+    this.transform.getHelper().updateMatrixWorld()
+  }
+
+  /** 拖控制桿時只跟隨開始拖曳的指標。例如用手指拖的時候，滑鼠移動不能打斷它。 */
+  private readonly ignoreOtherPointers = (event: PointerEvent) => {
+    if (this.transform.dragging && event.pointerId !== this.dragPointerId) {
+      event.stopImmediatePropagation()
+    }
+  }
+
   private readonly handlePointerDown = (event: PointerEvent) => {
+    if (this.transform.dragging) this.dragPointerId ??= event.pointerId
     const canPick =
       this.enabled && event.isPrimary && event.button === 0 && !this.transform.dragging
     this.pressedAt = canPick ? new Vector2(event.clientX, event.clientY) : null
@@ -204,18 +234,22 @@ export class ObjectEditor {
     scale?.set(limit(scale.x), limit(scale.y), limit(scale.z))
   }
 
-  /** 找出游標下最前面的可選取物件。 */
-  private pick(event: PointerEvent): Object3D | null {
-    const { canvas, camera, orbit } = this.options
-    const bounds = canvas.getBoundingClientRect()
-    const pointer = new Vector2(
+  /** 游標在畫布上的位置，左下角是 (-1, -1)，右上角是 (1, 1)。 */
+  private getPointer(event: PointerEvent): Vector2 {
+    const bounds = this.options.canvas.getBoundingClientRect()
+    return new Vector2(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
       -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
     )
-    this.raycaster.setFromCamera(pointer, camera)
+  }
+
+  /** 找出游標下最前面的可選取物件。 */
+  private pick(event: PointerEvent): Object3D | null {
+    const { canvas, camera, orbit } = this.options
+    this.raycaster.setFromCamera(this.getPointer(event), camera)
     // 線和點沒有面積，需要容許誤差。three.js 預設是 1 公尺，拉近時離很遠也會選到。
     const viewHeight = 2 * orbit.getDistance() * Math.tan(MathUtils.degToRad(camera.fov / 2))
-    const tolerance = (viewHeight / bounds.height) * CLICK_TOLERANCE
+    const tolerance = (viewHeight / canvas.clientHeight) * CLICK_TOLERANCE
     this.raycaster.params.Line.threshold = tolerance
     this.raycaster.params.Points.threshold = tolerance
     // Raycaster 不會略過隱藏的物件。
