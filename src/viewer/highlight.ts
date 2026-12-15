@@ -1,6 +1,13 @@
-import { Color, Mesh, type Material, type Object3D } from 'three'
+import { Color, Line, Mesh, Points, type Material, type Object3D } from 'three'
 
 const HIGHLIGHT_COLOR = new Color(0x1d6fd8)
+
+/** 會畫出東西的物件。glTF 除了三角形，也可以包含線段和點。 */
+export type Drawable = Mesh | Line | Points
+
+export function isDrawable(object: Object3D): object is Drawable {
+  return object instanceof Mesh || object instanceof Line || object instanceof Points
+}
 
 /**
  * 把物件染成藍色，回傳還原用的函式。
@@ -8,7 +15,7 @@ const HIGHLIGHT_COLOR = new Color(0x1d6fd8)
  * 材質可能和其他物件共用，所以換成複製出來的材質，不直接修改原本的。
  */
 export function highlight(object: Object3D): () => void {
-  const originals = new Map<Mesh, Mesh['material']>()
+  const originals = new Map<Drawable, Drawable['material']>()
   const tinted = new Map<Material, Material>()
   const tint = (material: Material) => {
     let copy = tinted.get(material)
@@ -20,14 +27,14 @@ export function highlight(object: Object3D): () => void {
   }
 
   object.traverse((child) => {
-    if (!(child instanceof Mesh)) return
-    const material: Mesh['material'] = child.material
+    if (!isDrawable(child)) return
+    const { material } = child
     originals.set(child, material)
     child.material = Array.isArray(material) ? material.map(tint) : tint(material)
   })
 
   return () => {
-    for (const [mesh, material] of originals) mesh.material = material
+    for (const [drawable, material] of originals) drawable.material = material
     for (const material of tinted.values()) material.dispose()
   }
 }

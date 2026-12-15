@@ -1,4 +1,11 @@
-import { MathUtils, Raycaster, Vector2, type Camera, type Object3D, type Scene } from 'three'
+import {
+  MathUtils,
+  Raycaster,
+  Vector2,
+  type Object3D,
+  type PerspectiveCamera,
+  type Scene,
+} from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { highlight } from './highlight'
@@ -14,7 +21,7 @@ const MAX_SCALE = 100
 
 interface ObjectEditorOptions {
   scene: Scene
-  camera: Camera
+  camera: PerspectiveCamera
   canvas: HTMLCanvasElement
   orbit: OrbitControls
   requestRender: () => void
@@ -154,13 +161,18 @@ export class ObjectEditor {
 
   /** 找出游標下最前面的可選取物件。 */
   private pick(event: PointerEvent): Object3D | null {
-    const { canvas, camera } = this.options
+    const { canvas, camera, orbit } = this.options
     const bounds = canvas.getBoundingClientRect()
     const pointer = new Vector2(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
       -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
     )
     this.raycaster.setFromCamera(pointer, camera)
+    // 線和點沒有面積，需要容許誤差。three.js 預設是 1 公尺，拉近時離很遠也會選到。
+    const viewHeight = 2 * orbit.getDistance() * Math.tan(MathUtils.degToRad(camera.fov / 2))
+    const tolerance = (viewHeight / bounds.height) * CLICK_TOLERANCE
+    this.raycaster.params.Line.threshold = tolerance
+    this.raycaster.params.Points.threshold = tolerance
     const [hit] = this.raycaster.intersectObjects([...this.containers], true)
 
     let object: Object3D | null = hit?.object ?? null

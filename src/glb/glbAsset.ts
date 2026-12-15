@@ -1,6 +1,7 @@
-import { Box3, Group, Material, Mesh, SkinnedMesh, Texture, Vector3, type Object3D } from 'three'
+import { Box3, Group, Material, SkinnedMesh, Texture, Vector3, type Object3D } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import type { SourceFile } from '../sourceFile'
+import { isDrawable } from '../viewer/highlight'
 
 /** 一個載入過的 GLB / glTF 模型。同一個模型可以在場景裡放很多份，共用幾何和貼圖。 */
 export interface GlbAsset {
@@ -45,7 +46,7 @@ export function disposeGlbObject(object: Object3D) {
 export function disposeGlbAsset({ template }: GlbAsset) {
   const materials = new Set<Material>()
   template.traverse((child) => {
-    if (!(child instanceof Mesh)) return
+    if (!isDrawable(child)) return
     child.geometry.dispose()
     for (const material of [child.material].flat()) materials.add(material)
   })
