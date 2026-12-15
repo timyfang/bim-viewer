@@ -228,6 +228,11 @@ export class Viewer {
     this.requestRender()
   }
 
+  /** 載入會取代場景的檔案時要先停用編輯，否則期間的變更會被無聲覆蓋。 */
+  setEditable(editable: boolean) {
+    this.editor.setEnabled(editable)
+  }
+
   setTransformMode(mode: TransformMode) {
     this.editor.setMode(mode)
   }

@@ -36,6 +36,7 @@ export class ObjectEditor {
   private selected: Object3D | null = null
   private removeHighlight: (() => void) | null = null
   private pressedAt: Vector2 | null = null
+  private enabled = true
 
   constructor(options: ObjectEditorOptions) {
     this.options = options
@@ -63,6 +64,15 @@ export class ObjectEditor {
 
   get selection(): Object3D | null {
     return this.selected
+  }
+
+  /** 停用時取消選取，並且不能選取或編輯物件，但仍然可以轉動視角。 */
+  setEnabled(enabled: boolean) {
+    if (!enabled) {
+      this.cancelDrag()
+      this.select(null)
+    }
+    this.enabled = enabled
   }
 
   setMode(mode: TransformMode) {
@@ -98,7 +108,8 @@ export class ObjectEditor {
   }
 
   private readonly handlePointerDown = (event: PointerEvent) => {
-    const canPick = event.isPrimary && event.button === 0 && !this.transform.dragging
+    const canPick =
+      this.enabled && event.isPrimary && event.button === 0 && !this.transform.dragging
     this.pressedAt = canPick ? new Vector2(event.clientX, event.clientY) : null
   }
 

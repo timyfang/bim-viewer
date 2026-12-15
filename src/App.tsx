@@ -88,6 +88,7 @@ export function App() {
     }
 
     setError(null)
+    viewer.setEditable(false)
     const errors: string[] = []
     const attempt = async (file: File, load: () => Promise<void>) => {
       try {
@@ -98,6 +99,7 @@ export function App() {
     }
     for (const file of ifcFiles) await attempt(file, () => openIfc(viewer, file))
     for (const file of glbFiles) await attempt(file, () => addGlb(viewer, file, files))
+    viewer.setEditable(true)
     setLoading(null)
     if (errors.length > 0) setError(errors.join('\n'))
   }
@@ -137,18 +139,23 @@ export function App() {
 
   /** 有未儲存的變更時先詢問。回傳 false 代表不要繼續。 */
   async function confirmReplace(viewer: Viewer, message: string): Promise<boolean> {
-    if (!viewer.hasUnsavedChanges) return true
-    const answer = await new Promise<UnsavedAnswer>((resolve) =>
-      setQuestion({ message, answer: resolve }),
-    )
-    setQuestion(null)
-    if (answer === 'save') return saveProject()
-    return answer === 'discard'
+    // 儲存期間仍然可以編輯，存完如果又有新的變更，就再問一次。
+    while (viewer.hasUnsavedChanges) {
+      const answer = await new Promise<UnsavedAnswer>((resolve) =>
+        setQuestion({ message, answer: resolve }),
+      )
+      setQuestion(null)
+      if (answer === 'cancel') return false
+      if (answer === 'discard') return true
+      if (!(await saveProject())) return false
+    }
+    return true
   }
 
   async function loadProject(viewer: Viewer, { name, getFile, target }: PickedProject) {
     if (!(await confirmReplace(viewer, `開啟「${name}」會取代整個場景。`))) return
     setError(null)
+    viewer.setEditable(false)
     setLoading({ fileName: name, label: '讀取專案', ratio: null })
     try {
       const { data } = await readSourceFile(await getFile())
@@ -168,6 +175,7 @@ export function App() {
     } catch (reason) {
       setError(`無法開啟「${name}」：${getMessage(reason)}`)
     } finally {
+      viewer.setEditable(true)
       setLoading(null)
     }
   }
