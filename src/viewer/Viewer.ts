@@ -26,16 +26,18 @@ import {
   hasSameFiles,
   type GlbAsset,
   type GlbObjectInfo,
-  type SourceFile,
 } from '../glb/glbAsset'
-import { disposeIfcModel } from '../ifc/ifcModel'
+import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
+import type { SourceFile } from '../sourceFile'
 import { ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo } from './sceneObject'
+import { applyTransform, readTransform, type SceneSnapshot } from './sceneSnapshot'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
 const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
 const GRID_COLOR = 0xc9d0d8
 const GRID_CENTER_COLOR = 0x8a94a0
+const DEFAULT_FAR = 2000
 
 /**
  * 管理 three.js 的場景、相機和繪製，不依賴 React。
@@ -45,15 +47,16 @@ const GRID_CENTER_COLOR = 0x8a94a0
  */
 export class Viewer {
   readonly scene = new Scene()
-  readonly camera = new PerspectiveCamera(50, 1, 0.1, 2000)
+  readonly camera = new PerspectiveCamera(50, 1, 0.1, DEFAULT_FAR)
 
   private readonly renderer: WebGLRenderer
   private readonly controls: OrbitControls
   private readonly editor: ObjectEditor
   private readonly axes = new AxesHelper(2)
   private readonly resizeObserver: ResizeObserver
-  private grid = new GridHelper(40, 40, GRID_CENTER_COLOR, GRID_COLOR)
+  private grid = createEmptyGrid()
   private ifcModel: Group | null = null
+  private ifcSource: SourceFile | null = null
   private readonly glbObjects = new Group()
   private environment: WebGLRenderTarget | null = null
   private frameId = 0
@@ -104,9 +107,10 @@ export class Viewer {
   }
 
   /** 換上新的 IFC 模型並對準它。原本的 IFC 模型會移除，GLB 物件保留。 */
-  setIfcModel(model: Group) {
+  setIfcModel(model: Group, source: SourceFile) {
     this.removeIfcModel()
     this.ifcModel = model
+    this.ifcSource = source
     this.scene.add(model)
     this.editor.containers.add(model)
 
@@ -133,6 +137,63 @@ export class Viewer {
     this.editor.select(object)
   }
 
+  get isEmpty(): boolean {
+    return !this.ifcModel && this.glbObjects.children.length === 0
+  }
+
+  takeSnapshot(): SceneSnapshot {
+    return {
+      ifc: this.ifcModel &&
+        this.ifcSource && {
+          source: this.ifcSource,
+          elements: this.ifcModel.children.map((element) => ({
+            expressId: (element.userData as IfcElementInfo).expressId,
+            ...readTransform(element),
+          })),
+        },
+      glbObjects: this.glbObjects.children.map((object) => ({
+        asset: (object.userData as GlbObjectInfo).asset,
+        ...readTransform(object),
+      })),
+      camera: {
+        position: this.camera.position.toArray(),
+        target: this.controls.target.toArray(),
+      },
+    }
+  }
+
+  /** 用儲存的狀態取代整個場景。ifcModel 是 snapshot.ifc 解析後的模型。 */
+  restoreSnapshot({ ifc, glbObjects, camera }: SceneSnapshot, ifcModel: Group | null) {
+    this.clear()
+    if (ifc && ifcModel) {
+      this.setIfcModel(ifcModel, ifc.source)
+      const elements = new Map(
+        ifcModel.children.map((element) => [
+          (element.userData as IfcElementInfo).expressId,
+          element,
+        ]),
+      )
+      for (const { expressId, ...transform } of ifc.elements) {
+        const element = elements.get(expressId)
+        if (element) applyTransform(element, transform)
+        else console.warn(`IFC 裡找不到構件 #${expressId}，略過它的變換`)
+      }
+    }
+    for (const { asset, ...transform } of glbObjects) {
+      this.applyEnvironment(asset)
+      const object = createGlbObject(asset)
+      applyTransform(object, transform)
+      this.glbObjects.add(object)
+    }
+    // 沒有 IFC 時，還是要依物件大小調整可視距離。
+    if (!ifcModel) this.fitCamera(new Box3().setFromObject(this.glbObjects))
+    this.moveCamera(
+      new Vector3().fromArray(camera.position),
+      new Vector3().fromArray(camera.target),
+    )
+    this.requestRender()
+  }
+
   /** 刪除選取的 GLB 物件。選取的是 IFC 構件時不做任何事。 */
   deleteSelection() {
     const object = this.editor.selection
@@ -151,14 +212,22 @@ export class Viewer {
     this.editor.dispose()
     this.controls.removeEventListener('change', this.requestRender)
     this.controls.dispose()
-    this.removeIfcModel()
-    for (const object of [...this.glbObjects.children]) this.removeGlb(object)
+    this.clear()
     this.environment?.dispose()
     this.grid.dispose()
     this.axes.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
     cancelAnimationFrame(this.frameId)
+  }
+
+  /** 移除所有物件，回到空場景。 */
+  private clear() {
+    this.editor.select(null)
+    this.removeIfcModel()
+    for (const object of [...this.glbObjects.children]) this.removeGlb(object)
+    this.replaceGrid(createEmptyGrid())
+    this.axes.visible = true
   }
 
   private removeIfcModel() {
@@ -169,6 +238,7 @@ export class Viewer {
     this.scene.remove(this.ifcModel)
     disposeIfcModel(this.ifcModel)
     this.ifcModel = null
+    this.ifcSource = null
   }
 
   private removeGlb(object: Object3D) {
@@ -248,10 +318,18 @@ export class Viewer {
 
     const radius = bounds.getSize(new Vector3()).length() / 2
     this.camera.near = MathUtils.clamp(radius / 200, 0.01, 1)
-    this.camera.far = Math.max(2000, radius * 50)
+    this.camera.far = Math.max(DEFAULT_FAR, radius * 50)
     this.camera.updateProjectionMatrix()
-    this.camera.position.copy(center).addScaledVector(VIEW_DIRECTION, distance)
-    this.controls.target.copy(center)
+    this.moveCamera(center.clone().addScaledVector(VIEW_DIRECTION, distance), center)
+  }
+
+  private moveCamera(position: Vector3, target: Vector3) {
+    // 關掉阻尼再 update() 會清掉還沒跑完的轉動，否則它會繼續帶動新的視角。
+    this.controls.enableDamping = false
+    this.controls.update()
+    this.controls.enableDamping = true
+    this.camera.position.copy(position)
+    this.controls.target.copy(target)
     this.controls.update()
   }
 
@@ -263,16 +341,21 @@ export class Viewer {
     const cell = 10 ** Math.max(0, Math.ceil(Math.log10(span / 100)))
     const divisions = Math.max(20, Math.ceil(span / cell / 2) * 2)
 
-    this.scene.remove(this.grid)
-    this.grid.dispose()
-    this.grid = new GridHelper(divisions * cell, divisions, GRID_COLOR, GRID_COLOR)
-    this.grid.position.set(
+    const grid = new GridHelper(divisions * cell, divisions, GRID_COLOR, GRID_COLOR)
+    grid.position.set(
       Math.round(center.x / cell) * cell,
       bounds.min.y,
       Math.round(center.z / cell) * cell,
     )
-    this.scene.add(this.grid)
+    this.replaceGrid(grid)
     this.axes.visible = false
+  }
+
+  private replaceGrid(grid: GridHelper) {
+    this.scene.remove(this.grid)
+    this.grid.dispose()
+    this.grid = grid
+    this.scene.add(grid)
   }
 
   private readonly render = () => {
@@ -293,4 +376,9 @@ export class Viewer {
     // setSize 會清空畫布，立刻重畫才不會閃爍。
     this.render()
   }
+}
+
+/** 空場景的格線，中央的兩條線顏色較深，配合座標軸標示原點。 */
+function createEmptyGrid() {
+  return new GridHelper(40, 40, GRID_CENTER_COLOR, GRID_COLOR)
 }

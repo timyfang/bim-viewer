@@ -20,7 +20,7 @@ export interface IfcElementData {
 }
 
 export interface IfcProgress {
-  stage: 'read' | 'parse' | 'geometry'
+  stage: 'parse' | 'geometry'
   /** 0 到 1。這個階段無法估計進度時是 null。 */
   ratio: number | null
 }

@@ -1,10 +1,6 @@
 import { Box3, Group, Material, Mesh, SkinnedMesh, Texture, Vector3, type Object3D } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-
-export interface SourceFile {
-  name: string
-  data: ArrayBuffer
-}
+import type { SourceFile } from '../sourceFile'
 
 /** 一個載入過的 GLB / glTF 模型。同一個模型可以在場景裡放很多份，共用幾何和貼圖。 */
 export interface GlbAsset {

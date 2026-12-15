@@ -1,16 +1,24 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { createIfcModel } from './ifc/ifcModel'
 import { loadIfc } from './ifc/loadIfc'
 import type { IfcProgress } from './ifc/types'
 import { LoadingPanel, type LoadingState } from './LoadingPanel'
+import { openProject, packProject } from './project/projectFile'
+import {
+  canPickProject,
+  chooseTarget,
+  pickProject,
+  type ProjectTarget,
+} from './project/projectStorage'
 import { SelectionToolbar } from './SelectionToolbar'
+import { readSourceFile } from './sourceFile'
+import { useSaveShortcut } from './useSaveShortcut'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo } from './viewer/sceneObject'
 import type { Viewer } from './viewer/Viewer'
 import { Viewport } from './viewer/Viewport'
 
 const IFC_STAGE_LABELS: Record<IfcProgress['stage'], string> = {
-  read: '讀取檔案',
   parse: '解析 IFC',
   geometry: '產生 3D 幾何',
 }
@@ -19,26 +27,46 @@ export function App() {
   const viewerRef = useRef<Viewer>(null)
   const ifcInputRef = useRef<HTMLInputElement>(null)
   const glbInputRef = useRef<HTMLInputElement>(null)
+  const projectInputRef = useRef<HTMLInputElement>(null)
+  /** 上次儲存或開啟的專案檔。有值時，儲存會直接覆寫它。 */
+  const targetRef = useRef<ProjectTarget>(null)
   const [model, setModel] = useState<{ fileName: string; elementCount: number } | null>(null)
   const [loading, setLoading] = useState<LoadingState | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
   const [mode, setMode] = useState<TransformMode>('translate')
+  const busy = saving || !!loading
+
+  useSaveShortcut(() => void saveProject())
+
+  useEffect(() => {
+    if (!savedMessage) return
+    const timer = setTimeout(() => setSavedMessage(null), 4000)
+    return () => clearTimeout(timer)
+  }, [savedMessage])
 
   async function openFiles(files: File[]) {
     const viewer = viewerRef.current
-    if (!viewer || loading || files.length === 0) return
+    if (!viewer || busy || files.length === 0) return
 
+    const projectFiles = files.filter((file) => /\.zip$/i.test(file.name))
     const ifcFiles = files.filter((file) => /\.ifc$/i.test(file.name))
     const glbFiles = files.filter((file) => /\.(glb|gltf)$/i.test(file.name))
+    if (projectFiles.length > 0) {
+      if (files.length > 1) setError('專案檔請單獨開啟，不要和其他檔案一起選取。')
+      else await loadProject(viewer, files[0], null)
+      return
+    }
     if (ifcFiles.length > 1) {
       setError('一次只能載入一個 IFC 檔案。')
       return
     }
     if (ifcFiles.length === 0 && glbFiles.length === 0) {
       const names = files.map((file) => `「${file.name}」`).join('、')
-      setError(`無法載入${names}。請選擇 .ifc、.glb 或 .gltf 檔案。`)
+      setError(`無法載入${names}。請選擇 .ifc、.glb、.gltf，或專案的 .zip 檔案。`)
       return
     }
 
@@ -48,8 +76,7 @@ export function App() {
       try {
         await load()
       } catch (reason) {
-        const message = reason instanceof Error ? reason.message : String(reason)
-        errors.push(`無法載入「${file.name}」：${message}`)
+        errors.push(`無法載入「${file.name}」：${getMessage(reason)}`)
       }
     }
     for (const file of ifcFiles) await attempt(file, () => openIfc(viewer, file))
@@ -59,12 +86,13 @@ export function App() {
   }
 
   async function openIfc(viewer: Viewer, file: File) {
-    const showProgress = ({ stage, ratio }: IfcProgress) =>
-      setLoading({ fileName: file.name, label: IFC_STAGE_LABELS[stage], ratio })
-    showProgress({ stage: 'read', ratio: null })
-    const elements = await loadIfc(file, showProgress)
+    setLoading({ fileName: file.name, label: '讀取檔案', ratio: null })
+    const source = await readSourceFile(file)
+    const elements = await loadIfc(source, (progress) => showIfcProgress(file.name, progress))
     // 到這一步才動到場景，載入失敗時原本的模型不受影響。
-    viewer.setIfcModel(createIfcModel(elements))
+    viewer.setIfcModel(createIfcModel(elements), source)
+    // 換了另一個 IFC，下次儲存要重新選位置，避免蓋掉原本的專案。
+    if (model) targetRef.current = null
     setModel({ fileName: file.name, elementCount: elements.length })
   }
 
@@ -74,6 +102,78 @@ export function App() {
     const { readGlbSource, parseGlb } = await import('./glb/loadGlb')
     const source = await readGlbSource(file, companions)
     viewer.addGlb(viewer.findGlbAsset(source) ?? (await parseGlb(source)))
+  }
+
+  async function handleOpenProjectClick() {
+    if (!canPickProject()) {
+      projectInputRef.current?.click()
+      return
+    }
+    try {
+      const picked = await pickProject()
+      if (picked && viewerRef.current) {
+        await loadProject(viewerRef.current, picked.file, picked.target)
+      }
+    } catch (reason) {
+      console.error(reason)
+      setError('無法開啟選取的檔案。')
+    }
+  }
+
+  async function loadProject(viewer: Viewer, file: File, target: ProjectTarget | null) {
+    setError(null)
+    setLoading({ fileName: file.name, label: '讀取專案', ratio: null })
+    try {
+      const { data } = await readSourceFile(file)
+      const { snapshot, ifcModel } = await openProject(data, (progress) =>
+        showIfcProgress(file.name, progress),
+      )
+      // 全部解析成功才動到場景，開啟失敗時原本的場景不受影響。
+      viewer.restoreSnapshot(snapshot, ifcModel)
+      targetRef.current = target
+      setModel(
+        snapshot.ifc &&
+          ifcModel && {
+            fileName: snapshot.ifc.source.name,
+            elementCount: ifcModel.children.length,
+          },
+      )
+    } catch (reason) {
+      setError(`無法開啟「${file.name}」：${getMessage(reason)}`)
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  async function saveProject() {
+    const viewer = viewerRef.current
+    if (!viewer || busy) return
+    if (viewer.isEmpty) {
+      setError('場景裡沒有物件可以儲存。')
+      return
+    }
+    setError(null)
+    setSavedMessage(null)
+    setSaving(true)
+    try {
+      const baseName = model?.fileName.replace(/\.[^.]+$/, '') ?? '專案'
+      const target = targetRef.current ?? (await chooseTarget(`${baseName}.zip`))
+      if (!target) return
+      await target.prepare()
+      await target.write(await packProject(viewer.takeSnapshot()))
+      targetRef.current = target
+      setSavedMessage(target.savedMessage)
+    } catch (reason) {
+      // 檔案可能被移走或沒有權限，下次儲存時重新選位置。
+      targetRef.current = null
+      setError(`無法儲存專案：${getMessage(reason)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function showIfcProgress(fileName: string, { stage, ratio }: IfcProgress) {
+    setLoading({ fileName, label: IFC_STAGE_LABELS[stage], ratio })
   }
 
   function handleModeChange(nextMode: TransformMode) {
@@ -113,12 +213,25 @@ export function App() {
     >
       <header className="app-header">
         <h1>BIM 3D 檢視器</h1>
-        <button type="button" disabled={!!loading} onClick={() => ifcInputRef.current?.click()}>
-          開啟 IFC
-        </button>
-        <button type="button" disabled={!!loading} onClick={() => glbInputRef.current?.click()}>
-          加入 GLB
-        </button>
+        <div className="header-buttons">
+          <button type="button" disabled={busy} onClick={() => ifcInputRef.current?.click()}>
+            開啟 IFC
+          </button>
+          <button type="button" disabled={busy} onClick={() => glbInputRef.current?.click()}>
+            加入 GLB
+          </button>
+          <button type="button" disabled={busy} onClick={() => void handleOpenProjectClick()}>
+            開啟專案
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title="Ctrl+S 或 Cmd+S"
+            onClick={() => void saveProject()}
+          >
+            儲存專案
+          </button>
+        </div>
         <input ref={ifcInputRef} type="file" accept=".ifc" hidden onChange={handleInputChange} />
         <input
           ref={glbInputRef}
@@ -128,16 +241,22 @@ export function App() {
           hidden
           onChange={handleInputChange}
         />
+        <input ref={projectInputRef} type="file" accept=".zip" hidden onChange={handleInputChange} />
         {model && (
           <p className="model-info">
             {model.fileName}，{model.elementCount} 個構件
+          </p>
+        )}
+        {(saving || savedMessage) && (
+          <p className="save-notice" role="status">
+            {saving ? '儲存中…' : savedMessage}
           </p>
         )}
       </header>
       <main className="app-main">
         <Viewport viewerRef={viewerRef} onSelectionChange={setSelection} />
         {!model && !selection && !loading && !dragging && (
-          <p className="empty-hint">把 .ifc 檔案拖放到這裡，或按「開啟 IFC」選擇檔案</p>
+          <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
         )}
         {model && !selection && !loading && (
           <p className="empty-hint">點選物件，就能移動、旋轉或縮放</p>
@@ -159,8 +278,12 @@ export function App() {
           </div>
         )}
         {loading && <LoadingPanel {...loading} />}
-        {dragging && !loading && <div className="drop-overlay">放開以載入 IFC 或 GLB</div>}
+        {dragging && !busy && <div className="drop-overlay">放開以載入檔案</div>}
       </main>
     </div>
   )
+}
+
+function getMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason)
 }

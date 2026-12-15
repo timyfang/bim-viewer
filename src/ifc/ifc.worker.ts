@@ -20,10 +20,9 @@ const NON_PHYSICAL_TYPES = new Set([
 /** 訊息會直接顯示給使用者。 */
 class IfcFileError extends Error {}
 
-self.onmessage = async ({ data: file }: MessageEvent<File>) => {
+self.onmessage = async ({ data }: MessageEvent<ArrayBuffer>) => {
   try {
-    reportProgress({ stage: 'read', ratio: null })
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const bytes = new Uint8Array(data)
     assertCompleteIfc(bytes)
     const elements = await parseIfc(bytes)
     const buffers = elements.flatMap(({ parts }) =>

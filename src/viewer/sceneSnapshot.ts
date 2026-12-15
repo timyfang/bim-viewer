@@ -1,0 +1,39 @@
+import type { Object3D } from 'three'
+import type { GlbAsset } from '../glb/glbAsset'
+import type { SourceFile } from '../sourceFile'
+
+export type Vector3Tuple = [number, number, number]
+export type QuaternionTuple = [number, number, number, number]
+
+export interface Transform {
+  position: Vector3Tuple
+  /** 四元數 xyzw。 */
+  rotation: QuaternionTuple
+  scale: Vector3Tuple
+}
+
+export interface CameraView {
+  position: Vector3Tuple
+  target: Vector3Tuple
+}
+
+/** 還原場景需要的所有資訊。 */
+export interface SceneSnapshot {
+  ifc: { source: SourceFile; elements: ({ expressId: number } & Transform)[] } | null
+  glbObjects: ({ asset: GlbAsset } & Transform)[]
+  camera: CameraView
+}
+
+export function readTransform({ position, quaternion, scale }: Object3D): Transform {
+  return {
+    position: position.toArray(),
+    rotation: quaternion.toArray(),
+    scale: scale.toArray(),
+  }
+}
+
+export function applyTransform(object: Object3D, { position, rotation, scale }: Transform) {
+  object.position.fromArray(position)
+  object.quaternion.fromArray(rotation)
+  object.scale.fromArray(scale)
+}

@@ -19,6 +19,10 @@
 - **儲存方式**：用 File System Access API，第一次儲存時選擇位置，之後 `Ctrl+S` 直接覆寫同一個檔案。瀏覽器不支援時改為下載。
 - **測試檔**：`.ifc`、`.glb` 放在 `public/samples/`，列入 `.gitignore`，不進 Git，也不使用 Git LFS。
 
+## 開發時的注意事項
+
+- **只在 Worker 裡使用的套件**，要加進 `vite.config.ts` 的 `optimizeDeps.include`。否則 `npm run dev` 第一次用到時會重新整理頁面，編輯中的場景會消失。測試這一點要先刪除 `node_modules/.vite`。
+
 ## 相容性限制
 
 題目要求支援 Chrome / Edge 90+，工具的預設值達不到，所以：

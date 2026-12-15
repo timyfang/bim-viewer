@@ -4,7 +4,8 @@ import dracoWasmUrl from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import type { GlbAsset, SourceFile } from './glbAsset'
+import { readSourceFile, type SourceFile } from '../sourceFile'
+import type { GlbAsset } from './glbAsset'
 
 interface GltfJson {
   asset?: { version?: string }
@@ -20,8 +21,8 @@ const JSON_CHUNK = 0x4e4f534a
  * 失敗時 Error 的訊息可以直接顯示給使用者。
  */
 export async function readGlbSource(main: File, companions: File[]): Promise<SourceFile[]> {
-  const data = await main.arrayBuffer()
-  const json = readGltfJson(data)
+  const source = await readSourceFile(main)
+  const json = readGltfJson(source.data)
   if (!json.asset?.version?.startsWith('2')) {
     throw new Error('只支援 glTF 2.0，這個檔案的版本不同。')
   }
@@ -33,10 +34,8 @@ export async function readGlbSource(main: File, companions: File[]): Promise<Sou
     throw new Error(`缺少 ${missing.join('、')}，請和模型檔一起選取。`)
   }
 
-  const referenced = await Promise.all(
-    [...names].map(async (name) => ({ name, data: await available.get(name)!.arrayBuffer() })),
-  )
-  return [{ name: main.name, data }, ...referenced]
+  const referenced = [...names].map((name) => readSourceFile(available.get(name)!))
+  return [source, ...(await Promise.all(referenced))]
 }
 
 /** 失敗時 Error 的訊息可以直接顯示給使用者。 */

@@ -13,7 +13,8 @@ export default defineConfig({
     format: 'es',
   },
   optimizeDeps: {
-    // 只有 Worker 會用到 web-ifc。不先列出來的話，第一次載入 IFC 時開發伺服器會重新整理頁面。
-    include: ['web-ifc'],
+    // 只在 Worker 裡使用的套件都要列在這裡。否則開發伺服器第一次用到時才會發現，
+    // 並重新整理頁面，使用者正在編輯的場景就會消失。
+    include: ['web-ifc', 'fflate'],
   },
 })
