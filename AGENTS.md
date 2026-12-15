@@ -43,6 +43,19 @@ npm run build     # 型別檢查 + 正式建置
 npm run preview   # 在本機預覽建置結果
 ```
 
+## 打包交件
+
+只打包已經 commit 的內容，再加入不在 Git 裡的測試檔。產生的 `bim-viewer.zip` 已列入 `.gitignore`。
+
+```bash
+git archive --format=zip -o bim-viewer.zip \
+  --prefix=bim-viewer/public/samples/ \
+  --add-file=public/samples/Building-Architecture.ifc \
+  --add-file=public/samples/wall-with-opening-and-window.ifc \
+  --add-file=public/samples/BasePalmTree01.glb \
+  --prefix=bim-viewer/ HEAD
+```
+
 ## 一項工作算完成的標準
 
 三項都做到才算完成：

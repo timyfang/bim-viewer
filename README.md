@@ -12,6 +12,8 @@
 npm install && npm run dev
 ```
 
+安裝時如果出現 `fsevents` 的 install-scripts 提示，可以忽略，不影響使用。
+
 接著用 Chrome 開啟 <http://localhost:5173>，把 `public/samples/Building-Architecture.ifc` 拖進畫面。
 
 | 指令 | 用途 |
