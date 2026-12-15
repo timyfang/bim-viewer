@@ -148,6 +148,10 @@ export function App() {
       if (answer === 'cancel') return false
       if (answer === 'discard') return true
       if (!(await saveProject())) return false
+      if (!targetRef.current?.canConfirmWrite) {
+        setError('已開始下載目前的專案。確認檔案存好後，請再開啟一次。')
+        return false
+      }
     }
     return true
   }

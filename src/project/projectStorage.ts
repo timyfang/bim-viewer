@@ -7,6 +7,8 @@
 export interface ProjectTarget {
   /** 寫入成功後顯示給使用者的訊息。 */
   savedMessage: string
+  /** 能不能確定檔案真的寫入了。下載時使用者可能取消，網頁無從得知。 */
+  canConfirmWrite: boolean
   /** 確認可以寫入。瀏覽器可能會詢問使用者，所以要在按鍵或點擊後立刻呼叫。 */
   prepare: () => Promise<void>
   write: (data: ArrayBuffer) => Promise<void>
@@ -71,6 +73,7 @@ export async function pickProject(): Promise<PickedProject | null> {
 function createFileTarget(handle: WritableFileHandle): ProjectTarget {
   return {
     savedMessage: `已儲存到 ${handle.name}`,
+    canConfirmWrite: true,
     async prepare() {
       const mode = { mode: 'readwrite' } as const
       const granted =
@@ -95,7 +98,8 @@ function createFileTarget(handle: WritableFileHandle): ProjectTarget {
 function createDownloadTarget(name: string): ProjectTarget {
   return {
     // 檔名重複時瀏覽器會自動改名，所以不說「已儲存到」。
-    savedMessage: `已下載 ${name}`,
+    savedMessage: `已開始下載 ${name}`,
+    canConfirmWrite: false,
     async prepare() {},
     async write(data) {
       const url = URL.createObjectURL(new Blob([data], { type: 'application/zip' }))
