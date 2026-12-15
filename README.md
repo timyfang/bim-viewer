@@ -1,0 +1,126 @@
+# BIM 3D 檢視器
+
+純瀏覽器端的 BIM 3D 檢視器。載入 IFC 模型後，可以選取個別構件並移動、旋轉、縮放，也可以加入 GLB 物件，最後把整個場景存成一個專案檔，下次開啟時完整還原。所有運算都在瀏覽器完成，沒有後端。
+
+![載入 IFC 模型與 GLB 棕櫚樹，並選取一面牆](docs/images/screenshot.jpg)
+
+## 快速開始
+
+需要 Node.js 20.19 以上的 20.x，或 22.12 以上。
+
+```bash
+npm install && npm run dev
+```
+
+接著用 Chrome 開啟 <http://localhost:5173>，把 `public/samples/Building-Architecture.ifc` 拖進畫面。
+
+| 指令 | 用途 |
+|---|---|
+| `npm run dev` | 啟動開發伺服器 |
+| `npm run build` | 型別檢查和正式建置，輸出到 `dist/` |
+| `npm run preview` | 在本機預覽建置結果 |
+
+## 測試檔
+
+交件的壓縮檔已經包含測試檔，放在 `public/samples/`。它們不在 Git 裡，如果是從 Git 取得原始碼，請自行下載後放到同一個位置。
+
+| 檔案 | 用途 | 下載位置 | 授權 |
+|---|---|---|---|
+| `Building-Architecture.ifc` | 題目指定的 IFC | [buildingSMART/Certification-datasets](https://github.com/buildingSMART/Certification-datasets/blob/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/Simple-Scene/Building-Architecture.ifc) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，(C) buildingSMART International Ltd. |
+| `wall-with-opening-and-window.ifc` | 補充測試牆面開口和窗 | [同一個 repo](https://github.com/buildingSMART/Certification-datasets/blob/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/ISO%20Spec%20-%20ReferenceView_V1.2/wall-with-opening-and-window.ifc) | 同上 |
+| `BasePalmTree01.glb` | 題目指定的 GLB | [opensource3dassets.com](https://www.opensource3dassets.com/en/gallery?avatar=basepalmtree01) | [CC0](https://github.com/ToxSam/cc0-models-Polygonal-Mind)，作者 Polygonal Mind |
+
+三個檔案都沒有修改過。
+
+## 操作說明
+
+| 操作 | 方式 |
+|---|---|
+| 載入 IFC | 按「開啟 IFC」，或把 `.ifc` 拖進畫面 |
+| 加入 GLB | 按「加入 GLB」，或把 `.glb`、`.gltf` 拖進畫面。`.gltf` 要和它的 `.bin`、貼圖一起選取 |
+| 旋轉視角 | 左鍵拖曳 |
+| 平移視角 | 右鍵拖曳，或按住 `Ctrl`、`Cmd` 或 `Shift` 用左鍵拖曳 |
+| 縮放視角 | 滾輪，朝游標位置縮放 |
+| 選取物件 | 點一下物件 |
+| 移動、旋轉、縮放物件 | 選取後，用畫面下方的按鈕切換，再拖曳控制桿 |
+| 開啟專案 | 按「開啟專案」，或把專案的 `.zip` 拖進畫面 |
+
+| 快捷鍵 | 功能 |
+|---|---|
+| `Ctrl+S`（macOS 是 `Cmd+S`） | 儲存專案。第一次選擇位置，之後直接覆寫同一個檔案 |
+| `Esc` | 取消選取 |
+| `Delete` 或 `Backspace` | 刪除選取的 GLB 物件。IFC 構件不能刪除 |
+
+有未儲存的變更時，關閉頁面、開啟另一個專案或載入新的 IFC 之前都會先提醒。
+
+## 功能完成狀態
+
+編號對應 [docs/SPEC.md](docs/SPEC.md)，每一項的驗證過程記在 [docs/PROGRESS.md](docs/PROGRESS.md)。
+
+| 題目要求 | SPEC 編號 | 狀態 |
+|---|---|---|
+| 載入 IFC：上傳、幾何呈現、進度、自動調整視角、錯誤處理 | A1–A7 | 完成 |
+| 視角控制：旋轉、平移、縮放 | B1–B3 | 完成 |
+| 點選個別構件並高亮 | B4–B7 | 完成 |
+| 移動、旋轉、縮放構件 | C1–C5 | 完成 |
+| GLB / glTF：載入、操作、刪除 | D1–D7 | 完成 |
+| 儲存、開啟專案與 `Ctrl+S` | E1–E9 | 完成 |
+| 未儲存變更的提醒 | E10–E11 | 完成 |
+| 純 Web、不需要後端、使用 React | F1–F2 | 完成 |
+| 支援 Chrome / Edge 90+ | F3 | **部分完成**，建置目標已設為 90，但沒有在 Chrome 90 和 Edge 實測 |
+
+## 已知限制
+
+### 瀏覽器
+
+| 瀏覽器 | 狀況 |
+|---|---|
+| Chrome 156（Claude 桌面版內建瀏覽器） | 主要的測試環境。系統的選檔視窗和離開提醒視窗在這裡無法操作，改在一般的 Chrome 測試 |
+| 一般的 Chrome | 實測選擇位置儲存、直接覆寫（E8）和離開提醒（E10），都正常 |
+| Edge | 沒有實測，開發用的電腦沒有安裝 |
+| Chrome 90 | 沒有實測。建置目標設為 Chrome 90 和 Edge 90，並檢查過輸出檔沒有常見的較新語法和 API |
+
+- 建置目標只影響 `npm run build`。`npm run dev` 不會轉換語法，舊版瀏覽器請用 `npm run build` 加 `npm run preview`。
+- **web-ifc 固定在 0.0.77，不是最新版**。0.0.78 起的建置設定啟用了 WASM SIMD（Chrome 91+）和原生例外處理（Chrome 95+），不符合題目的 Chrome 90+ 要求。
+
+### 題目的 IFC 連結
+
+題目附的連結已經失效（404）。該 repo 從 `Sample-Test-Files` 改名為 `Certification-datasets`，資料夾也搬動過，新位置見上方的測試檔表格。搬動前後的兩個版本內容不完全相同，但帶幾何的構件種類和數量一樣。
+
+### 儲存
+
+- 瀏覽器不支援直接寫入檔案，或不是用 https、localhost 開啟時，會改為下載。**網頁無法得知下載是否完成或被取消**，所以取消下載後直接關閉頁面不會再提醒。
+- 沒有復原（Undo）功能。
+
+### 模型
+
+- 縮放範圍是原始大小的 0.01 到 100 倍。
+- 模型引用不同資料夾裡的同名檔案時無法載入，請改用 `.glb`。
+- 不支援 KTX2 貼圖，動畫不會播放。Meshopt 壓縮已經接上解碼器，但沒有檔案可以測試。
+- 構件很多時，轉動視角不夠流暢：14,000 個構件約每秒 26 格（Apple M4）。
+- **顯示卡重置後，有 GLB 的畫面會和原本略有不同**，實測約 2% 的像素有差異。重新整理頁面即可，重新整理前請先存檔。
+- 顏色相同的構件相鄰時不容易分辨，例如白牆上的白窗。
+
+## 技術選擇理由
+
+| 技術 | 理由 |
+|---|---|
+| React | 題目指定。只負責介面，3D 場景由獨立的 `Viewer` 類別管理 |
+| TypeScript | `lib` 設為 Chrome 90 支援的 ES2021，誤用較新的 JavaScript API 時，型別檢查會報錯 |
+| Vite | `build.target` 可以直接指定 Chrome 90，Web Worker 的程式也會一起轉換 |
+| three.js | 內建這個專案需要的 `OrbitControls`、`TransformControls` 和 `GLTFLoader` |
+| web-ifc | 在瀏覽器裡用 WASM 直接解析 IFC。沒有用 web-ifc-three，因為它已經停止維護 |
+| fflate | 打包專案檔。沒有其他相依套件，也沒有安裝腳本 |
+| Web Worker | IFC 解析和 zip 打包都在 Worker 裡執行。載入 14,000 個構件時，主執行緒最長只停頓 0.23 秒 |
+| File System Access API | `Ctrl+S` 可以直接覆寫同一個檔案，不會每次都下載新檔 |
+
+套件版本全部鎖定，不使用 `^`。選用時避開發布不到一週的版本，並檢查過漏洞、簽章和安裝腳本。
+
+## 其他文件
+
+- [docs/PROJECT.md](docs/PROJECT.md)：專案描述、架構、資料流程、專案檔格式
+- [docs/AI-USAGE.md](docs/AI-USAGE.md)：如何使用 AI 輔助開發
+- [docs/CHALLENGES.md](docs/CHALLENGES.md)：主要挑戰與解法
+- [docs/SPEC.md](docs/SPEC.md)：驗收清單
+- [docs/PROGRESS.md](docs/PROGRESS.md)：開發紀錄
+- [docs/reviews/codex-review-1.md](docs/reviews/codex-review-1.md)：第三方程式碼審查的驗證結果
