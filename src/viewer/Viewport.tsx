@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { IfcElementInfo } from '../ifc/ifcModel'
 import { Viewer } from './Viewer'
 
 interface ViewportProps {
   /** 3D 畫面啟動後會填入 Viewer，無法啟動時保持 null。 */
   viewerRef: RefObject<Viewer | null>
+  /** 必須是固定的函式，改變時會重建整個 3D 場景。 */
+  onSelectionChange: (selection: IfcElementInfo | null) => void
 }
 
-export function Viewport({ viewerRef }: ViewportProps) {
+export function Viewport({ viewerRef, onSelectionChange }: ViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
 
@@ -15,7 +18,7 @@ export function Viewport({ viewerRef }: ViewportProps) {
     if (!container) return
     let viewer: Viewer
     try {
-      viewer = new Viewer(container)
+      viewer = new Viewer(container, onSelectionChange)
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -26,7 +29,7 @@ export function Viewport({ viewerRef }: ViewportProps) {
       viewerRef.current = null
       viewer.dispose()
     }
-  }, [viewerRef])
+  }, [viewerRef, onSelectionChange])
 
   return (
     <div ref={containerRef} className="viewport">

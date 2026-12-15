@@ -13,7 +13,8 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { disposeIfcModel } from '../ifc/ifcModel'
+import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
+import { ObjectEditor, type TransformMode } from './ObjectEditor'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
 const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
@@ -32,6 +33,7 @@ export class Viewer {
 
   private readonly renderer: WebGLRenderer
   private readonly controls: OrbitControls
+  private readonly editor: ObjectEditor
   private readonly axes = new AxesHelper(2)
   private readonly resizeObserver: ResizeObserver
   private grid = new GridHelper(40, 40, GRID_CENTER_COLOR, GRID_COLOR)
@@ -39,7 +41,10 @@ export class Viewer {
   private frameId = 0
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
-  constructor(private readonly container: HTMLElement) {
+  constructor(
+    private readonly container: HTMLElement,
+    onSelectionChange: (selection: IfcElementInfo | null) => void,
+  ) {
     this.renderer = new WebGLRenderer({ antialias: true })
     container.appendChild(this.renderer.domElement)
 
@@ -57,6 +62,16 @@ export class Viewer {
     this.controls.zoomToCursor = true
     this.controls.addEventListener('change', this.requestRender)
 
+    this.editor = new ObjectEditor({
+      scene: this.scene,
+      camera: this.camera,
+      canvas: this.renderer.domElement,
+      orbit: this.controls,
+      requestRender: this.requestRender,
+      onSelectionChange: (object) =>
+        onSelectionChange(object && (object.userData as IfcElementInfo)),
+    })
+
     this.resizeObserver = new ResizeObserver(this.resize)
     this.resizeObserver.observe(container)
     this.resize()
@@ -72,6 +87,7 @@ export class Viewer {
     this.removeIfcModel()
     this.ifcModel = model
     this.scene.add(model)
+    this.editor.containers.add(model)
 
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
@@ -79,9 +95,13 @@ export class Viewer {
     this.requestRender()
   }
 
+  setTransformMode(mode: TransformMode) {
+    this.editor.setMode(mode)
+  }
+
   dispose() {
-    cancelAnimationFrame(this.frameId)
     this.resizeObserver.disconnect()
+    this.editor.dispose()
     this.controls.removeEventListener('change', this.requestRender)
     this.controls.dispose()
     this.removeIfcModel()
@@ -89,10 +109,14 @@ export class Viewer {
     this.axes.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
+    cancelAnimationFrame(this.frameId)
   }
 
   private removeIfcModel() {
     if (!this.ifcModel) return
+    // 先取消選取，讓構件換回原本的材質，下面才能全部釋放。
+    this.editor.select(null)
+    this.editor.containers.delete(this.ifcModel)
     this.scene.remove(this.ifcModel)
     disposeIfcModel(this.ifcModel)
     this.ifcModel = null
@@ -154,7 +178,8 @@ export class Viewer {
   private readonly render = () => {
     // 先歸零再 update()：阻尼還沒停時，update() 會觸發 change 並排定下一個畫格。
     this.frameId = 0
-    this.controls.update()
+    // 拖控制桿時 controls 會停用，這時也不能讓阻尼繼續轉動視角。
+    if (this.controls.enabled) this.controls.update()
     this.renderer.render(this.scene, this.camera)
   }
 

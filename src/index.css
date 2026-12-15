@@ -100,6 +100,9 @@ button:disabled {
   bottom: 32px;
   left: 50%;
   margin: 0;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 85%);
   color: #52606d;
   transform: translateX(-50%);
   pointer-events: none;
@@ -171,4 +174,52 @@ button:disabled {
   background: rgb(255 255 255 / 80%);
   font-size: 18px;
   pointer-events: none;
+}
+
+.selection-toolbar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #d5dae0;
+  border-radius: 8px;
+  background: #fff;
+  transform: translateX(-50%);
+}
+
+.selection-info {
+  min-width: 0;
+}
+
+.selection-info p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-name {
+  font-weight: 600;
+}
+
+.selection-type {
+  color: #52606d;
+  font-size: 13px;
+}
+
+.mode-buttons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.mode-buttons button[aria-pressed='true'] {
+  border-color: #1d6fd8;
+  background: #1d6fd8;
+  color: #fff;
 }

@@ -1,8 +1,10 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
-import { createIfcModel } from './ifc/ifcModel'
+import { createIfcModel, type IfcElementInfo } from './ifc/ifcModel'
 import { loadIfc } from './ifc/loadIfc'
 import type { IfcProgress } from './ifc/types'
 import { LoadingPanel } from './LoadingPanel'
+import { SelectionToolbar } from './SelectionToolbar'
+import type { TransformMode } from './viewer/ObjectEditor'
 import type { Viewer } from './viewer/Viewer'
 import { Viewport } from './viewer/Viewport'
 
@@ -13,6 +15,8 @@ export function App() {
   const [loading, setLoading] = useState<{ fileName: string; progress: IfcProgress } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [selection, setSelection] = useState<IfcElementInfo | null>(null)
+  const [mode, setMode] = useState<TransformMode>('translate')
 
   async function openFiles(files: FileList | null) {
     if (!viewerRef.current || loading || !files || files.length === 0) return
@@ -41,6 +45,11 @@ export function App() {
     } finally {
       setLoading(null)
     }
+  }
+
+  function handleModeChange(nextMode: TransformMode) {
+    setMode(nextMode)
+    viewerRef.current?.setTransformMode(nextMode)
   }
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
@@ -86,9 +95,15 @@ export function App() {
         )}
       </header>
       <main className="app-main">
-        <Viewport viewerRef={viewerRef} />
+        <Viewport viewerRef={viewerRef} onSelectionChange={setSelection} />
         {!model && !loading && !dragging && (
           <p className="empty-hint">把 .ifc 檔案拖放到這裡，或按「開啟 IFC」選擇檔案</p>
+        )}
+        {model && !selection && !loading && (
+          <p className="empty-hint">點選構件，就能移動、旋轉或縮放</p>
+        )}
+        {selection && (
+          <SelectionToolbar selection={selection} mode={mode} onModeChange={handleModeChange} />
         )}
         {error && (
           <div className="error-banner" role="alert">

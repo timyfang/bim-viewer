@@ -1,0 +1,129 @@
+import { Raycaster, Vector2, type Camera, type Object3D, type Scene } from 'three'
+import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { highlight } from './highlight'
+
+export type TransformMode = 'translate' | 'rotate' | 'scale'
+
+/** 按下後移動超過這個距離（像素）就是拖曳，不是點選。 */
+const CLICK_TOLERANCE = 5
+/** 縮放控制桿拉過中心時，比例會變成零或負數，物件會消失或翻面。 */
+const MIN_SCALE = 0.01
+
+interface ObjectEditorOptions {
+  scene: Scene
+  camera: Camera
+  canvas: HTMLCanvasElement
+  orbit: OrbitControls
+  requestRender: () => void
+  onSelectionChange: (object: Object3D | null) => void
+}
+
+/** 點選物件，並用控制桿移動、旋轉、縮放。 */
+export class ObjectEditor {
+  /** 這些物件的直接子物件可以選取，例如 IFC 模型底下的每個構件。 */
+  readonly containers = new Set<Object3D>()
+
+  private readonly options: ObjectEditorOptions
+  private readonly transform: TransformControls
+  private readonly raycaster = new Raycaster()
+  private selected: Object3D | null = null
+  private removeHighlight: (() => void) | null = null
+  private pressedAt: Vector2 | null = null
+
+  constructor(options: ObjectEditorOptions) {
+    this.options = options
+    const { scene, camera, canvas, orbit, requestRender } = options
+
+    this.transform = new TransformControls(camera, canvas)
+    this.transform.addEventListener('change', requestRender)
+    this.transform.addEventListener('dragging-changed', ({ value }) => {
+      orbit.enabled = !value
+    })
+    this.transform.addEventListener('objectChange', this.limitScale)
+    scene.add(this.transform.getHelper())
+
+    // 要在 TransformControls 之後註冊，才能知道這次按下的是不是控制桿。
+    canvas.addEventListener('pointerdown', this.handlePointerDown)
+    canvas.addEventListener('pointermove', this.handlePointerMove)
+    canvas.addEventListener('pointerup', this.handlePointerUp)
+    canvas.addEventListener('pointercancel', this.cancelPress)
+    window.addEventListener('keydown', this.handleKeyDown)
+  }
+
+  setMode(mode: TransformMode) {
+    this.transform.setMode(mode)
+  }
+
+  select(object: Object3D | null) {
+    if (object === this.selected) return
+    this.removeHighlight?.()
+    this.selected = object
+    if (object) {
+      this.removeHighlight = highlight(object)
+      this.transform.attach(object)
+    } else {
+      this.removeHighlight = null
+      this.transform.detach()
+    }
+    this.options.onSelectionChange(object)
+    this.options.requestRender()
+  }
+
+  dispose() {
+    this.select(null)
+    const { canvas, scene } = this.options
+    canvas.removeEventListener('pointerdown', this.handlePointerDown)
+    canvas.removeEventListener('pointermove', this.handlePointerMove)
+    canvas.removeEventListener('pointerup', this.handlePointerUp)
+    canvas.removeEventListener('pointercancel', this.cancelPress)
+    window.removeEventListener('keydown', this.handleKeyDown)
+    scene.remove(this.transform.getHelper())
+    this.transform.dispose()
+  }
+
+  private readonly handlePointerDown = (event: PointerEvent) => {
+    const canPick = event.isPrimary && event.button === 0 && !this.transform.dragging
+    this.pressedAt = canPick ? new Vector2(event.clientX, event.clientY) : null
+  }
+
+  private readonly handlePointerMove = (event: PointerEvent) => {
+    if (!this.pressedAt) return
+    const distance = this.pressedAt.distanceTo(new Vector2(event.clientX, event.clientY))
+    if (distance > CLICK_TOLERANCE) this.pressedAt = null
+  }
+
+  private readonly handlePointerUp = (event: PointerEvent) => {
+    if (!this.pressedAt) return
+    this.pressedAt = null
+    this.select(this.pick(event))
+  }
+
+  private readonly cancelPress = () => {
+    this.pressedAt = null
+  }
+
+  private readonly handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !this.transform.dragging) this.select(null)
+  }
+
+  private readonly limitScale = () => {
+    this.selected?.scale.clampScalar(MIN_SCALE, Infinity)
+  }
+
+  /** 找出游標下最前面的可選取物件。 */
+  private pick(event: PointerEvent): Object3D | null {
+    const { canvas, camera } = this.options
+    const bounds = canvas.getBoundingClientRect()
+    const pointer = new Vector2(
+      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+    )
+    this.raycaster.setFromCamera(pointer, camera)
+    const [hit] = this.raycaster.intersectObjects([...this.containers], true)
+
+    let object: Object3D | null = hit?.object ?? null
+    while (object?.parent && !this.containers.has(object.parent)) object = object.parent
+    return object
+  }
+}
