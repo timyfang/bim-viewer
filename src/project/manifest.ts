@@ -41,10 +41,23 @@ function isManifest(value: Record<string, unknown>): value is Record<string, unk
     glbAssets.every(isAsset) &&
     Array.isArray(glbObjects) &&
     glbObjects.every((object) => isGlbObject(object, glbAssets.length)) &&
-    isRecord(camera) &&
-    isNumbers(camera.position, 3) &&
-    isNumbers(camera.target, 3)
+    isCamera(camera)
   )
+}
+
+function isCamera(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNumbers(value.position, 3) &&
+    isNumbers(value.target, 3) &&
+    (value.clip === undefined || isClip(value.clip))
+  )
+}
+
+function isClip(value: unknown): boolean {
+  if (!isNumbers(value, 2)) return false
+  const [near, far] = value as [number, number]
+  return near > 0 && far > near
 }
 
 function isIfc(value: unknown): boolean {

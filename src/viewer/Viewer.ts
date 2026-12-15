@@ -187,6 +187,7 @@ export class Viewer {
       camera: {
         position: this.camera.position.toArray(),
         target: this.controls.target.toArray(),
+        clip: [this.camera.near, this.camera.far],
       },
     }
   }
@@ -216,6 +217,10 @@ export class Viewer {
     // 沒有 IFC 時，還是要依物件大小調整可視距離。
     if (!ifcModel && glbObjects.length > 0) {
       this.fitCamera(new Box3().setFromObject(this.glbObjects))
+    }
+    if (camera.clip) {
+      ;[this.camera.near, this.camera.far] = camera.clip
+      this.camera.updateProjectionMatrix()
     }
     this.moveCamera(
       new Vector3().fromArray(camera.position),

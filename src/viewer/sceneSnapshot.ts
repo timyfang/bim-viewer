@@ -15,6 +15,8 @@ export interface Transform {
 export interface CameraView {
   position: Vector3Tuple
   target: Vector3Tuple
+  /** 可視距離的範圍。早期的專案檔沒有記錄，這時依物件大小重新計算。 */
+  clip?: [near: number, far: number]
 }
 
 /** 還原場景需要的所有資訊。 */
