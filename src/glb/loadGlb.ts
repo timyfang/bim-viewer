@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { readSourceFile, type SourceFile } from '../sourceFile'
-import type { GlbAsset } from './glbAsset'
+import { disposeGlbAsset, type GlbAsset } from './glbAsset'
 
 interface GltfJson {
   asset?: { version?: string }
@@ -41,13 +41,28 @@ export async function readGlbSource(main: File, companions: File[]): Promise<Sou
 /** 失敗時 Error 的訊息可以直接顯示給使用者。 */
 export async function parseGlb(files: SourceFile[]): Promise<GlbAsset> {
   const [main, ...referenced] = files
+  const available = new Set(referenced.map(({ name }) => name))
+  const missing = getExternalUris(readGltfJson(main.data))
+    .map(toFileName)
+    .filter((name) => !available.has(name))
+  if (missing.length > 0) throw new Error(`模型缺少 ${[...new Set(missing)].join('、')}。`)
+
   const urls = new Map(
     referenced.map(({ name, data }) => [name, URL.createObjectURL(new Blob([data]))]),
   )
+  const blobUrls = new Set(urls.values())
+  let hasLoadError = false
   const manager = new LoadingManager()
-  manager.setURLModifier((url) =>
-    /^(blob|data):/.test(url) ? url : (urls.get(toFileName(url)) ?? url),
-  )
+  // GLTFLoader 遇到貼圖讀取失敗時只會當作沒有貼圖，要從這裡才知道。
+  manager.onError = () => {
+    hasLoadError = true
+  }
+  manager.setURLModifier((url) => {
+    if (url.startsWith('blob:')) blobUrls.add(url)
+    if (/^(blob|data):/.test(url)) return url
+    // 找不到時給一個無效的網址，絕對不能讓檔案內容決定要連到哪裡。
+    return urls.get(toFileName(url)) ?? 'data:,'
+  })
   const dracoLoader = new DRACOLoader()
   dracoLoader.setDecoderPath({ js: dracoScriptUrl, wasm: dracoWasmUrl })
   const loader = new GLTFLoader(manager)
@@ -64,8 +79,13 @@ export async function parseGlb(files: SourceFile[]): Promise<GlbAsset> {
     for (const child of extras) child.removeFromParent()
 
     const bounds = new Box3().setFromObject(scene, true)
+    const asset = { name: main.name.replace(/\.[^.]+$/, ''), files, template: scene, bounds }
+    if (hasLoadError) {
+      disposeGlbAsset(asset)
+      throw new GlbContentError('模型的貼圖無法讀取，檔案可能已損壞。')
+    }
     if (bounds.isEmpty()) throw new GlbContentError('這個檔案裡沒有可以顯示的物件。')
-    return { name: main.name.replace(/\.[^.]+$/, ''), files, template: scene, bounds }
+    return asset
   } catch (error) {
     if (error instanceof GlbContentError) throw error
     console.error(error)
@@ -75,7 +95,8 @@ export async function parseGlb(files: SourceFile[]): Promise<GlbAsset> {
     )
   } finally {
     dracoLoader.dispose()
-    for (const url of urls.values()) URL.revokeObjectURL(url)
+    // 包含 GLTFLoader 自己建立的。貼圖解碼失敗時它不會釋放。
+    for (const url of blobUrls) URL.revokeObjectURL(url)
   }
 }
 
