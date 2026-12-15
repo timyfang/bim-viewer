@@ -41,6 +41,7 @@ npm install       # 安裝套件
 npm run dev       # 啟動開發伺服器
 npm run build     # 型別檢查 + 正式建置
 npm run preview   # 在本機預覽建置結果
+npm test          # 自動測試：復原、重做、拖曳控制桿
 ```
 
 ## 打包交件

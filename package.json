@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vite build --config vite.test.config.ts && node --enable-source-maps node_modules/.tests/all.js"
   },
   "dependencies": {
     "fflate": "0.8.4",

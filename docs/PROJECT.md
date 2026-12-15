@@ -47,6 +47,7 @@ flowchart TB
 | `src/ifc/` | 在 Worker 裡解析 IFC，再建立 three.js 物件 |
 | `src/glb/` | 載入 GLB / glTF，檢查外部檔案，管理共用的幾何和貼圖 |
 | `src/project/` | 專案檔的格式、驗證、壓縮和讀寫 |
+| `tests/` | 自動測試，以及代替 WebGL 和瀏覽器介面的部分 |
 
 ### 場景的結構
 

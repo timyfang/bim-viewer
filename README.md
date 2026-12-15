@@ -21,6 +21,7 @@ npm install && npm run dev
 | `npm run dev` | 啟動開發伺服器 |
 | `npm run build` | 型別檢查和正式建置，輸出到 `dist/` |
 | `npm run preview` | 在本機預覽建置結果 |
+| `npm test` | 執行自動測試，涵蓋復原、重做和拖曳控制桿 |
 
 ## 測試檔
 
@@ -58,7 +59,7 @@ npm install && npm run dev
 |---|---|
 | `Ctrl+S`（macOS 是 `Cmd+S`） | 儲存專案。第一次選擇位置，之後直接覆寫同一個檔案 |
 | `Ctrl+Z`（macOS 是 `Cmd+Z`） | 上一步。可以復原移動、旋轉、縮放、隱藏，以及加入和刪除 GLB 物件 |
-| `Ctrl+Shift+Z` 或 `Ctrl+Y`（macOS 是 `Cmd+Shift+Z`） | 下一步，重做剛才復原的步驟 |
+| `Ctrl+Y`（macOS 是 `Cmd+Y`） | 下一步，重做剛才復原的步驟。`Ctrl+Shift+Z`、`Cmd+Shift+Z` 也可以 |
 | `Esc` | 取消選取 |
 | `Delete` 或 `Backspace` | 刪除選取的 GLB 物件。IFC 構件不能刪除 |
 
@@ -76,13 +77,15 @@ npm install && npm run dev
 | 點選個別構件並高亮 | B4–B7 | 完成 |
 | 物件清單、隱藏和顯示 | B8–B9 | 完成 |
 | 移動、旋轉、縮放構件 | C1–C5 | 完成 |
-| 上一步、下一步 | C6–C7 | 完成 |
+| 上一步、下一步 | C6–C7、C11–C12 | 完成 |
 | 縮放拉桿 | C8 | 完成 |
 | 座標欄位 | C9 | 完成 |
+| 拖曳控制桿的穩定性 | C10 | 完成 |
 | GLB / glTF：載入、操作、刪除 | D1–D7 | 完成 |
 | 儲存、開啟專案與 `Ctrl+S` | E1–E9 | 完成 |
 | 未儲存變更的提醒 | E10–E11 | 完成 |
 | 純 Web、不需要後端、使用 React | F1–F2 | 完成 |
+| 自動測試 | F4 | 完成 |
 | 支援 Chrome / Edge 90+ | F3 | **部分完成**，建置目標已設為 90，但沒有在 Chrome 90 和 Edge 實測 |
 
 ## 已知限制
@@ -138,6 +141,8 @@ npm install && npm run dev
 | fflate | 打包專案檔。沒有其他相依套件，也沒有安裝腳本 |
 | Web Worker | IFC 解析和 zip 打包都在 Worker 裡執行。載入 14,000 個構件時，主執行緒最長只停頓 0.23 秒 |
 | File System Access API | `Ctrl+S` 可以直接覆寫同一個檔案，不會每次都下載新檔 |
+
+自動測試用 Node 內建的測試工具，由 Vite 編譯，沒有另外安裝測試套件。測試執行的是真正的 `Viewer` 和 three.js 控制元件，只替換 Node 沒有的 WebGL 和瀏覽器介面。
 
 套件版本全部鎖定，不使用 `^`。選用時避開發布不到一週的版本，並檢查過漏洞、簽章和安裝腳本。
 

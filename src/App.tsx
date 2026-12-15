@@ -54,9 +54,9 @@ export function App() {
 
   useCtrlShortcut('s', () => void saveProject())
   useCtrlShortcut('z', undo)
-  useCtrlShortcut('z', redo, true)
-  // Windows 習慣用 Ctrl+Y。
   useCtrlShortcut('y', redo)
+  // macOS 的軟體多半用 Cmd+Shift+Z 重做。
+  useCtrlShortcut('z', redo, true)
   useUnloadWarning(() => viewerRef.current?.hasUnsavedChanges ?? false)
 
   useEffect(() => {
@@ -324,7 +324,7 @@ export function App() {
           <button
             type="button"
             disabled={!history.canRedo || !!loading}
-            title="Ctrl+Shift+Z、Ctrl+Y 或 Cmd+Shift+Z"
+            title="Ctrl+Y 或 Cmd+Y"
             onClick={redo}
           >
             下一步
