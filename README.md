@@ -1,5 +1,9 @@
 # BIM 3D 檢視器
 
+**線上 Demo：<https://timyfang.github.io/bim-viewer/>**
+
+用電腦版的 Chrome 或 Edge 開啟，按畫面中央的「載入範例模型」就能開始，不需要安裝。範例約 13 MB，第一次下載需要一點時間。原始碼在 <https://github.com/timyfang/bim-viewer>。
+
 純瀏覽器端的 BIM 3D 檢視器。載入 IFC 模型後，可以選取個別構件並移動、旋轉、縮放，也可以加入 GLB 物件，最後把整個場景存成一個專案檔，下次開啟時完整還原。所有運算都在瀏覽器完成，沒有後端。
 
 ![左側是物件清單，隱藏了一片屋頂，並選取一面牆，下方顯示它的座標](docs/images/screenshot.jpg)
@@ -87,6 +91,7 @@ npm install && npm run dev
 | 未儲存變更的提醒 | E10–E11 | 完成 |
 | 純 Web、不需要後端、使用 React | F1–F2 | 完成 |
 | 自動測試 | F4 | 完成 |
+| 線上 Demo | G11 | 完成 |
 | 支援 Chrome / Edge 90+ | F3 | **部分完成**，建置目標已設為 90，但沒有在 Chrome 90 和 Edge 實測 |
 
 ## 已知限制
