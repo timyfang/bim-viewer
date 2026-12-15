@@ -235,6 +235,29 @@ button:disabled {
   pointer-events: none;
 }
 
+.empty-start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 20px 28px;
+  border: 1px solid #d5dae0;
+  border-radius: 8px;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.empty-start p {
+  margin: 0;
+  color: #52606d;
+  text-align: center;
+}
+
 .error-banner {
   position: absolute;
   top: 16px;

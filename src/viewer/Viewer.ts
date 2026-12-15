@@ -40,6 +40,7 @@ import {
   isSameTransform,
   readState,
   type ObjectState,
+  type RestorableScene,
   type SceneSnapshot,
   type Vector3Tuple,
 } from './sceneSnapshot'
@@ -265,8 +266,8 @@ export class Viewer {
     }
   }
 
-  /** 用儲存的狀態取代整個場景。ifcModel 是 snapshot.ifc 解析後的模型。 */
-  restoreSnapshot({ ifc, glbObjects, camera }: SceneSnapshot, ifcModel: Group | null) {
+  /** 取代整個場景，並當成已經儲存的狀態。ifcModel 是 ifc 解析後的模型。 */
+  restoreScene({ ifc, glbObjects, camera }: RestorableScene, ifcModel: Group | null) {
     this.clear()
     if (ifc && ifcModel) {
       this.setIfcModel(ifcModel, ifc.source)
@@ -291,14 +292,18 @@ export class Viewer {
     if (!ifcModel && glbObjects.length > 0) {
       this.fitCamera(new Box3().setFromObject(this.glbObjects))
     }
-    if (camera.clip) {
-      ;[this.camera.near, this.camera.far] = camera.clip
-      this.camera.updateProjectionMatrix()
+    if ('bounds' in camera) {
+      this.fitCamera(camera.bounds, camera.direction)
+    } else {
+      if (camera.clip) {
+        ;[this.camera.near, this.camera.far] = camera.clip
+        this.camera.updateProjectionMatrix()
+      }
+      this.moveCamera(
+        new Vector3().fromArray(camera.position),
+        new Vector3().fromArray(camera.target),
+      )
     }
-    this.moveCamera(
-      new Vector3().fromArray(camera.position),
-      new Vector3().fromArray(camera.target),
-    )
     this.markChanged()
     this.markSaved(this.version)
     this.reportObjects()
@@ -562,11 +567,11 @@ export class Viewer {
     }
   }
 
-  /** 從預設方向看過去，把相機放在剛好能看見整個範圍的距離。 */
-  private fitCamera(bounds: Box3) {
+  /** 從 direction 的方向看過去，把相機放在剛好能看見整個範圍的距離。 */
+  private fitCamera(bounds: Box3, direction = VIEW_DIRECTION) {
     const center = bounds.getCenter(new Vector3())
-    const right = new Vector3().crossVectors(this.camera.up, VIEW_DIRECTION).normalize()
-    const up = new Vector3().crossVectors(VIEW_DIRECTION, right)
+    const right = new Vector3().crossVectors(this.camera.up, direction).normalize()
+    const up = new Vector3().crossVectors(direction, right)
     const tanY = Math.tan(MathUtils.degToRad(this.camera.fov / 2))
     const tanX = tanY * this.camera.aspect
 
@@ -580,7 +585,7 @@ export class Viewer {
             Math.abs(corner.dot(right)) / tanX,
             Math.abs(corner.dot(up)) / tanY,
           )
-          distance = Math.max(distance, corner.dot(VIEW_DIRECTION) + spread)
+          distance = Math.max(distance, corner.dot(direction) + spread)
         }
       }
     }
@@ -590,7 +595,7 @@ export class Viewer {
     this.camera.near = MathUtils.clamp(radius / 200, 0.01, 1)
     this.camera.far = Math.max(DEFAULT_FAR, radius * 50)
     this.camera.updateProjectionMatrix()
-    this.moveCamera(center.clone().addScaledVector(VIEW_DIRECTION, distance), center)
+    this.moveCamera(center.clone().addScaledVector(direction, distance), center)
   }
 
   /** 物件完全不在畫面裡時，保持觀看方向移到它前面，距離至少能看見整個物件。 */

@@ -14,7 +14,7 @@ npm install && npm run dev
 
 安裝時如果出現 `fsevents` 的 install-scripts 提示，可以忽略，不影響使用。
 
-接著用 Chrome 開啟 <http://localhost:5173>，把 `public/samples/Building-Architecture.ifc` 拖進畫面。
+接著用 Chrome 開啟 <http://localhost:5173>，按畫面中央的「載入範例模型」，就會載入題目指定的 IFC 和 GLB，不需要自己找檔案。
 
 | 指令 | 用途 |
 |---|---|
@@ -38,6 +38,7 @@ npm install && npm run dev
 
 | 操作 | 方式 |
 |---|---|
+| 載入範例 | 在空白畫面按「載入範例模型」 |
 | 載入 IFC | 按「開啟 IFC」，或把 `.ifc` 拖進畫面 |
 | 加入 GLB | 按「加入 GLB」，或把 `.glb`、`.gltf` 拖進畫面。`.gltf` 要和它的 `.bin`、貼圖一起選取 |
 | 旋轉視角 | 左鍵拖曳 |
@@ -70,6 +71,7 @@ npm install && npm run dev
 | 題目要求 | SPEC 編號 | 狀態 |
 |---|---|---|
 | 載入 IFC：上傳、幾何呈現、進度、自動調整視角、錯誤處理 | A1–A7 | 完成 |
+| 載入範例模型按鈕 | A8 | 完成 |
 | 視角控制：旋轉、平移、縮放 | B1–B3 | 完成 |
 | 點選個別構件並高亮 | B4–B7 | 完成 |
 | 物件清單、隱藏和顯示 | B8–B9 | 完成 |

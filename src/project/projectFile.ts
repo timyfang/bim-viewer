@@ -4,7 +4,7 @@ import { createIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import { loadIfc } from '../ifc/loadIfc'
 import type { IfcProgress } from '../ifc/types'
 import type { SourceFile } from '../sourceFile'
-import type { SceneSnapshot, Transform } from '../viewer/sceneSnapshot'
+import type { RestorableScene, SceneSnapshot, Transform } from '../viewer/sceneSnapshot'
 import { FORMAT, MANIFEST_PATH, parseManifest, VERSION, type ProjectManifest } from './manifest'
 import { unzip, zip } from './zip'
 import type { ZipEntries } from './zip.worker'
@@ -40,8 +40,9 @@ export function packProject({ ifc, glbObjects, camera }: SceneSnapshot): Promise
   return zip({ [MANIFEST_PATH]: json.buffer, ...entries })
 }
 
-export interface OpenedProject {
-  snapshot: SceneSnapshot
+export interface OpenedScene {
+  scene: RestorableScene
+  /** scene.ifc 解析後的模型。 */
   ifcModel: Group | null
 }
 
@@ -52,7 +53,7 @@ export interface OpenedProject {
 export async function openProject(
   data: ArrayBuffer,
   onIfcProgress: (progress: IfcProgress) => void,
-): Promise<OpenedProject> {
+): Promise<OpenedScene> {
   const entries = await unzip(data)
   if (!(MANIFEST_PATH in entries)) throw new Error('這不是 BIM 檢視器的專案檔。')
   const manifest = parseManifest(new TextDecoder().decode(entries[MANIFEST_PATH]))
@@ -75,7 +76,7 @@ export async function openProject(
 
   return {
     ifcModel,
-    snapshot: {
+    scene: {
       ifc: manifest.ifc && ifcSource && { source: ifcSource, elements: manifest.ifc.elements },
       glbObjects: manifest.glbObjects.map(({ asset, ...state }) => ({
         asset: assets[asset],

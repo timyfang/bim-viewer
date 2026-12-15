@@ -1,4 +1,4 @@
-import type { Object3D } from 'three'
+import type { Box3, Object3D, Vector3 } from 'three'
 import type { GlbAsset } from '../glb/glbAsset'
 import type { SourceFile } from '../sourceFile'
 
@@ -25,12 +25,22 @@ export interface CameraView {
   clip?: [near: number, far: number]
 }
 
+/** 從指定的方向對準一個範圍，距離依畫面的長寬比計算。 */
+export interface FittedView {
+  bounds: Box3
+  /** 從範圍的中心指向相機。 */
+  direction: Vector3
+}
+
 /** 還原場景需要的所有資訊。 */
 export interface SceneSnapshot {
   ifc: { source: SourceFile; elements: ({ expressId: number } & ObjectState)[] } | null
   glbObjects: ({ asset: GlbAsset } & ObjectState)[]
   camera: CameraView
 }
+
+/** 可以取代目前場景的內容，來自專案檔或範例。 */
+export type RestorableScene = Omit<SceneSnapshot, 'camera'> & { camera: CameraView | FittedView }
 
 export function readState({ position, quaternion, scale, visible }: Object3D): ObjectState {
   return {

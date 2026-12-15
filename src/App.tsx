@@ -4,7 +4,7 @@ import { loadIfc } from './ifc/loadIfc'
 import type { IfcProgress } from './ifc/types'
 import { LoadingPanel, type LoadingState } from './LoadingPanel'
 import { ObjectPanel } from './ObjectPanel'
-import { openProject, packProject } from './project/projectFile'
+import { openProject, packProject, type OpenedScene } from './project/projectFile'
 import {
   canPickProject,
   chooseTarget,
@@ -12,6 +12,7 @@ import {
   type PickedProject,
   type ProjectTarget,
 } from './project/projectStorage'
+import { loadSampleScene } from './sampleScene'
 import { SelectionToolbar } from './SelectionToolbar'
 import { readSourceFile } from './sourceFile'
 import { UnsavedDialog, type UnsavedAnswer } from './UnsavedDialog'
@@ -166,21 +167,41 @@ export function App() {
 
   async function loadProject(viewer: Viewer, { name, getFile, target }: PickedProject) {
     if (!(await confirmReplace(viewer, `開啟「${name}」會取代整個場景。`))) return
+    setLoading({ fileName: name, label: '讀取專案', ratio: null })
+    await replaceScene(viewer, name, target, async () => {
+      const { data } = await readSourceFile(await getFile())
+      return openProject(data, (progress) => showIfcProgress(name, progress))
+    })
+  }
+
+  async function loadSample() {
+    const viewer = viewerRef.current
+    if (!viewer || busy) return
+    // 刪光物件後畫面也是空的，這時可能還有未儲存的變更。
+    if (!(await confirmReplace(viewer, '載入範例模型會取代整個場景。'))) return
+    const showFile = (fileName: string) =>
+      setLoading({ fileName, label: '讀取範例檔案', ratio: null })
+    await replaceScene(viewer, '範例模型', null, () => loadSampleScene(showFile, showIfcProgress))
+  }
+
+  /** 用 load 載入的內容取代整個場景。之後儲存會寫入 target，null 代表要重新選位置。 */
+  async function replaceScene(
+    viewer: Viewer,
+    name: string,
+    target: ProjectTarget | null,
+    load: () => Promise<OpenedScene>,
+  ) {
     setError(null)
     viewer.setEditable(false)
-    setLoading({ fileName: name, label: '讀取專案', ratio: null })
     try {
-      const { data } = await readSourceFile(await getFile())
-      const { snapshot, ifcModel } = await openProject(data, (progress) =>
-        showIfcProgress(name, progress),
-      )
-      // 全部解析成功才動到場景，開啟失敗時原本的場景不受影響。
-      viewer.restoreSnapshot(snapshot, ifcModel)
+      const { scene, ifcModel } = await load()
+      // 全部解析成功才動到場景，失敗時原本的場景不受影響。
+      viewer.restoreScene(scene, ifcModel)
       targetRef.current = target
       setModel(
-        snapshot.ifc &&
+        scene.ifc &&
           ifcModel && {
-            fileName: snapshot.ifc.source.name,
+            fileName: scene.ifc.source.name,
             elementCount: ifcModel.children.length,
           },
       )
@@ -347,10 +368,20 @@ export function App() {
             onHistoryChange={setHistory}
             onObjectsChange={setObjects}
           />
-          {!model && !selection && !loading && !dragging && (
-            <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
+          {objects.length === 0 && !loading && !dragging && (
+            <div className="empty-start">
+              <p>把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => void loadSample()}
+              >
+                載入範例模型
+              </button>
+            </div>
           )}
-          {model && !selection && !loading && (
+          {objects.length > 0 && !selection && !loading && (
             <p className="empty-hint">點選物件，就能移動、旋轉或縮放</p>
           )}
           {selection && (
