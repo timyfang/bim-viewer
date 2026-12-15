@@ -20,12 +20,13 @@ npm install && npm run dev
 |---|---|
 | `npm run dev` | 啟動開發伺服器 |
 | `npm run build` | 型別檢查和正式建置，輸出到 `dist/` |
-| `npm run preview` | 在本機預覽建置結果 |
+| `npm run preview` | 在本機預覽建置結果，網址是 <http://localhost:4173/bim-viewer/> |
+| `npm run samples` | 下載測試檔到 `public/samples/` |
 | `npm test` | 執行自動測試，涵蓋復原、重做和拖曳控制桿 |
 
 ## 測試檔
 
-交件的壓縮檔已經包含測試檔，放在 `public/samples/`。它們不在 Git 裡，如果是從 Git 取得原始碼，請自行下載後放到同一個位置。
+交件的壓縮檔已經包含測試檔，放在 `public/samples/`。它們不在 Git 裡，如果是從 Git 取得原始碼，請執行 `npm run samples`，會從下表的來源下載並核對內容。
 
 | 檔案 | 用途 | 下載位置 | 授權 |
 |---|---|---|---|

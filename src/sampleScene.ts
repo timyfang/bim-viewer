@@ -57,7 +57,7 @@ async function download(name: string): Promise<SourceFile> {
   // 檔案不存在時，Vite 的伺服器會回傳首頁的 HTML，狀態碼仍然是 200。
   const isMissing = !response.ok || response.headers.get('content-type')?.includes('text/html')
   if (isMissing) {
-    throw new Error(`找不到 ${name}。請依照 README 的「測試檔」下載，放到 public/samples。`)
+    throw new Error(`找不到 ${name}。請執行 npm run samples 下載範例檔，再重新整理頁面。`)
   }
   return { name, data: await response.arrayBuffer() }
 }

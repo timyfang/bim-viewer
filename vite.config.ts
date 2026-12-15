@@ -1,7 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  // 部署在 https://timyfang.github.io/bim-viewer/，所有檔案都在這個路徑底下。開發伺服器不受影響。
+  base: command === 'build' || isPreview ? '/bim-viewer/' : '/',
   plugins: [react()],
   build: {
     // 題目要求支援 Chrome / Edge 90+，Vite 8 預設是 Chrome 111。
@@ -17,4 +19,4 @@ export default defineConfig({
     // 並重新整理頁面，使用者正在編輯的場景就會消失。
     include: ['web-ifc', 'fflate'],
   },
-})
+}))

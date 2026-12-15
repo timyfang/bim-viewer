@@ -23,6 +23,8 @@
 ## 開發時的注意事項
 
 - **只在 Worker 裡使用的套件**，要加進 `vite.config.ts` 的 `optimizeDeps.include`。否則 `npm run dev` 第一次用到時會重新整理頁面，編輯中的場景會消失。測試這一點要先刪除 `node_modules/.vite`。
+- **檔案的路徑**：建置版放在 `/bim-viewer/` 底下，開發伺服器則是 `/`。引用 `public/` 的檔案時，前面要加 `import.meta.env.BASE_URL`，不能寫死 `/`。
+- **推送到 `main`** 會自動部署到 GitHub Pages，設定在 `.github/workflows/deploy.yml`。
 
 ## 相容性限制
 
@@ -40,7 +42,8 @@
 npm install       # 安裝套件
 npm run dev       # 啟動開發伺服器
 npm run build     # 型別檢查 + 正式建置
-npm run preview   # 在本機預覽建置結果
+npm run preview   # 在本機預覽建置結果，網址是 http://localhost:4173/bim-viewer/
+npm run samples   # 下載測試檔到 public/samples/
 npm test          # 自動測試：復原、重做、拖曳控制桿
 ```
 

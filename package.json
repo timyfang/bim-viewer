@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "samples": "node scripts/download-samples.mjs",
     "test": "vite build --config vite.test.config.ts && node --enable-source-maps node_modules/.tests/all.js"
   },
   "dependencies": {
