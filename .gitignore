@@ -1,0 +1,13 @@
+# 套件與建置結果
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 測試用的 IFC、GLB 檔，下載位置見 docs/SPEC.md
+public/samples/
+
+# 本機設定與系統檔
+*.local
+*.log
+.DS_Store
+.claude/

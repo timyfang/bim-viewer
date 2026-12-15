@@ -3,7 +3,7 @@
 純瀏覽器端的 BIM 3D 檢視器：載入 IFC 模型，選取並移動、旋轉、縮放個別構件，加入 GLB 物件，再把整個場景存成一個專案檔。沒有後端。
 
 - 要做什麼、做到什麼程度：[docs/SPEC.md](docs/SPEC.md)
-- 目前做到哪裡：[docs/PROGRESS.md](docs/PROGRESS.md)（第一項工作完成時建立）
+- 目前做到哪裡：[docs/PROGRESS.md](docs/PROGRESS.md)
 
 ## 技術決定
 
@@ -29,7 +29,7 @@
 
 ## 常用指令
 
-專案骨架建立後才能使用。需要 Node.js 20.19+ 或 22.12+。
+需要 Node.js 20.19+ 或 22.12+。
 
 ```bash
 npm install       # 安裝套件
