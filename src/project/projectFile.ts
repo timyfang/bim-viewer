@@ -1,6 +1,6 @@
 import { Quaternion, Vector3, type Group } from 'three'
 import type { GlbAsset } from '../glb/glbAsset'
-import { createIfcModel } from '../ifc/ifcModel'
+import { createIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import { loadIfc } from '../ifc/loadIfc'
 import type { IfcProgress } from '../ifc/types'
 import type { SourceFile } from '../sourceFile'
@@ -66,6 +66,7 @@ export async function openProject(
   const assetFiles = manifest.glbAssets.map(({ files }) => files.map(getFile))
 
   const ifcModel = ifcSource && createIfcModel(await loadIfc(ifcSource, onIfcProgress))
+  if (manifest.ifc && ifcModel) assertSameElements(ifcModel, manifest.ifc.elements)
   const assets: GlbAsset[] = []
   if (assetFiles.length > 0) {
     const { parseGlb } = await import('../glb/loadGlb')
@@ -83,6 +84,17 @@ export async function openProject(
       camera: manifest.camera,
     },
   }
+}
+
+/** 專案檔記錄的構件要和 IFC 模型一一對應，否則有些構件會無聲地回到原位。 */
+function assertSameElements(ifcModel: Group, elements: { expressId: number }[]) {
+  const recorded = new Set(elements.map(({ expressId }) => expressId))
+  const isSame =
+    elements.length === ifcModel.children.length &&
+    ifcModel.children.every((element) =>
+      recorded.has((element.userData as IfcElementInfo).expressId),
+    )
+  if (!isSame) throw new Error('專案檔記錄的構件和 IFC 模型不一致，檔案可能已損壞。')
 }
 
 /** 第 1 版專案檔記錄的是物件中心的位置，換算成底部中心，物件才會留在原地。 */

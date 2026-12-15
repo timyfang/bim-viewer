@@ -203,9 +203,8 @@ export class Viewer {
         ]),
       )
       for (const { expressId, ...transform } of ifc.elements) {
-        const element = elements.get(expressId)
-        if (element) applyTransform(element, transform)
-        else console.warn(`IFC 裡找不到構件 #${expressId}，略過它的變換`)
+        // 開啟專案時已經確認過兩邊的構件一一對應。
+        applyTransform(elements.get(expressId)!, transform)
       }
     }
     for (const { asset, ...transform } of glbObjects) {
