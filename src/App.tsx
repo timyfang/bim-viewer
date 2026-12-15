@@ -13,6 +13,7 @@ import {
 import { SelectionToolbar } from './SelectionToolbar'
 import { readSourceFile } from './sourceFile'
 import { useSaveShortcut } from './useSaveShortcut'
+import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo } from './viewer/sceneObject'
 import type { Viewer } from './viewer/Viewer'
@@ -41,6 +42,7 @@ export function App() {
   const busy = saving || !!loading
 
   useSaveShortcut(() => void saveProject())
+  useUnloadWarning(() => viewerRef.current?.hasUnsavedChanges ?? false)
 
   useEffect(() => {
     if (!savedMessage) return
@@ -160,7 +162,9 @@ export function App() {
       const target = targetRef.current ?? (await chooseTarget(`${baseName}.zip`))
       if (!target) return
       await target.prepare()
+      const revision = viewer.revision
       await target.write(await packProject(viewer.takeSnapshot()))
+      viewer.markSaved(revision)
       targetRef.current = target
       setSavedMessage(target.savedMessage)
     } catch (reason) {

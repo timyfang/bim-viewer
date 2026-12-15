@@ -60,6 +60,9 @@ export class Viewer {
   private readonly glbObjects = new Group()
   private environment: WebGLRenderTarget | null = null
   private frameId = 0
+  /** 場景內容每改變一次就加一。轉動視角不算。 */
+  private currentRevision = 0
+  private savedRevision = 0
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
@@ -92,6 +95,7 @@ export class Viewer {
       requestRender: this.requestRender,
       onSelectionChange: (object) =>
         onSelectionChange(object && (object.userData as SceneObjectInfo)),
+      onObjectChange: () => this.currentRevision++,
       onDeleteKey: () => this.deleteSelection(),
     })
     this.editor.containers.add(this.glbObjects)
@@ -113,6 +117,9 @@ export class Viewer {
     this.ifcSource = source
     this.scene.add(model)
     this.editor.containers.add(model)
+    this.currentRevision++
+    // 場景裡只有剛載入的 IFC，還沒有任何編輯，不需要提醒儲存。
+    if (this.glbObjects.children.length === 0) this.markSaved(this.currentRevision)
 
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
@@ -131,6 +138,7 @@ export class Viewer {
     const object = createGlbObject(asset)
     this.placeOnGround(object, asset.bounds)
     this.glbObjects.add(object)
+    this.currentRevision++
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
       this.fitCamera(new Box3().setFromObject(object))
     }
@@ -139,6 +147,20 @@ export class Viewer {
 
   get isEmpty(): boolean {
     return !this.ifcModel && this.glbObjects.children.length === 0
+  }
+
+  /** 目前的場景版本。儲存前先記下來，完成後交給 markSaved()。 */
+  get revision(): number {
+    return this.currentRevision
+  }
+
+  get hasUnsavedChanges(): boolean {
+    return !this.isEmpty && this.currentRevision !== this.savedRevision
+  }
+
+  /** 記錄這個版本已經儲存。儲存期間如果又有變更，仍然會算是未儲存。 */
+  markSaved(revision: number) {
+    this.savedRevision = revision
   }
 
   takeSnapshot(): SceneSnapshot {
@@ -191,6 +213,8 @@ export class Viewer {
       new Vector3().fromArray(camera.position),
       new Vector3().fromArray(camera.target),
     )
+    this.currentRevision++
+    this.markSaved(this.currentRevision)
     this.requestRender()
   }
 
@@ -200,6 +224,7 @@ export class Viewer {
     if (!object || (object.userData as SceneObjectInfo).kind !== 'glb') return
     this.editor.select(null)
     this.removeGlb(object)
+    this.currentRevision++
     this.requestRender()
   }
 

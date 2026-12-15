@@ -17,6 +17,8 @@ interface ObjectEditorOptions {
   orbit: OrbitControls
   requestRender: () => void
   onSelectionChange: (object: Object3D | null) => void
+  /** 使用者用控制桿改變了物件。拖曳過程中會連續觸發。 */
+  onObjectChange: () => void
   /** 使用者按下刪除鍵。能不能刪除由外部決定。 */
   onDeleteKey: () => void
 }
@@ -42,7 +44,10 @@ export class ObjectEditor {
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       orbit.enabled = !value
     })
-    this.transform.addEventListener('objectChange', this.limitScale)
+    this.transform.addEventListener('objectChange', () => {
+      this.limitScale()
+      options.onObjectChange()
+    })
     scene.add(this.transform.getHelper())
 
     // 要在 TransformControls 之後註冊，才能知道這次按下的是不是控制桿。
@@ -116,7 +121,7 @@ export class ObjectEditor {
     if (event.key === 'Delete' || event.key === 'Backspace') this.options.onDeleteKey()
   }
 
-  private readonly limitScale = () => {
+  private limitScale() {
     this.selected?.scale.clampScalar(MIN_SCALE, Infinity)
   }
 
