@@ -31,7 +31,13 @@ import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
 import { ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo } from './sceneObject'
-import { applyTransform, readTransform, type SceneSnapshot } from './sceneSnapshot'
+import {
+  applyTransform,
+  isSameTransform,
+  readTransform,
+  type SceneSnapshot,
+  type Transform,
+} from './sceneSnapshot'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
 const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
@@ -42,6 +48,18 @@ const DEFAULT_FAR = 2000
 export interface SceneVersion {
   revision: number
   isEmpty: boolean
+}
+
+/** 一個可以復原的步驟。revision 是這一步之前的場景版本。 */
+type HistoryStep = { object: Object3D; revision: number } & (
+  | { kind: 'transform'; before: Transform }
+  | { kind: 'add' }
+  | { kind: 'remove' }
+)
+
+interface ViewerCallbacks {
+  onSelectionChange: (selection: SceneObjectInfo | null) => void
+  onCanUndoChange: (canUndo: boolean) => void
 }
 
 /**
@@ -65,14 +83,19 @@ export class Viewer {
   private readonly glbObjects = new Group()
   private environment: WebGLRenderTarget | null = null
   private frameId = 0
-  /** 場景內容每改變一次就加一。轉動視角不算。 */
+  /** 場景內容每改變一次就換成新的編號，復原時換回原本的。轉動視角不算。 */
   private currentRevision = 0
+  /** 用過的最大編號。復原後再編輯也不會用到重複的編號。 */
+  private lastRevision = 0
   private saved: SceneVersion = { revision: 0, isEmpty: true }
+  private readonly history: HistoryStep[] = []
+  /** 正在拖控制桿時，記錄拖曳前的狀態。 */
+  private dragStart: Extract<HistoryStep, { kind: 'transform' }> | null = null
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
     private readonly container: HTMLElement,
-    onSelectionChange: (selection: SceneObjectInfo | null) => void,
+    private readonly callbacks: ViewerCallbacks,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true })
     container.appendChild(this.renderer.domElement)
@@ -99,8 +122,22 @@ export class Viewer {
       orbit: this.controls,
       requestRender: this.requestRender,
       onSelectionChange: (object) =>
-        onSelectionChange(object && (object.userData as SceneObjectInfo)),
-      onObjectChange: () => this.currentRevision++,
+        callbacks.onSelectionChange(object && (object.userData as SceneObjectInfo)),
+      onDragStart: (object) => {
+        this.dragStart = {
+          kind: 'transform',
+          object,
+          before: readTransform(object),
+          revision: this.currentRevision,
+        }
+      },
+      onObjectChange: this.markChanged,
+      onDragEnd: () => {
+        const step = this.dragStart
+        this.dragStart = null
+        // 按了控制桿但沒有拖動，不算一個步驟。
+        if (step && !isSameTransform(step.before, readTransform(step.object))) this.record(step)
+      },
       onDeleteKey: () => this.deleteSelection(),
     })
     this.editor.containers.add(this.glbObjects)
@@ -118,11 +155,13 @@ export class Viewer {
   /** 換上新的 IFC 模型並對準它。原本的 IFC 模型會移除，GLB 物件保留。 */
   setIfcModel(model: Group, source: SourceFile) {
     this.removeIfcModel()
+    // 先前的步驟可能屬於被取代的構件，版本編號也對應到原本的 IFC，不能再復原。
+    this.clearHistory()
     this.ifcModel = model
     this.ifcSource = source
     this.scene.add(model)
     this.editor.containers.add(model)
-    this.currentRevision++
+    this.markChanged()
     // 場景裡只有剛載入的 IFC，還沒有任何編輯，不需要提醒儲存。
     if (this.glbObjects.children.length === 0) this.markSaved(this.version)
 
@@ -132,7 +171,7 @@ export class Viewer {
     this.requestRender()
   }
 
-  /** 場景裡已經有相同的模型時回傳它，加入第二份就不用重新解析。 */
+  /** 已經載入過相同的模型時回傳它，加入第二份就不用重新解析。 */
   findGlbAsset(files: SourceFile[]): GlbAsset | undefined {
     return this.getGlbAssets().find((asset) => hasSameFiles(asset.files, files))
   }
@@ -143,7 +182,8 @@ export class Viewer {
     const object = createGlbObject(asset)
     this.placeOnGround(object)
     this.glbObjects.add(object)
-    this.currentRevision++
+    this.record({ kind: 'add', object, revision: this.currentRevision })
+    this.markChanged()
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
       this.fitCamera(new Box3().setFromObject(object))
     }
@@ -226,7 +266,7 @@ export class Viewer {
       new Vector3().fromArray(camera.position),
       new Vector3().fromArray(camera.target),
     )
-    this.currentRevision++
+    this.markChanged()
     this.markSaved(this.version)
     this.requestRender()
   }
@@ -236,8 +276,30 @@ export class Viewer {
     const object = this.editor.selection
     if (!object || (object.userData as SceneObjectInfo).kind !== 'glb') return
     this.editor.select(null)
-    this.removeGlb(object)
-    this.currentRevision++
+    this.glbObjects.remove(object)
+    // 先不釋放資源，復原時要放回場景。
+    this.record({ kind: 'remove', object, revision: this.currentRevision })
+    this.markChanged()
+    this.requestRender()
+  }
+
+  /** 復原上一個步驟，並選取受影響的物件，才看得出來改變了什麼。 */
+  undo() {
+    if (!this.editor.isReady) return
+    const step = this.history.pop()
+    if (!step) return
+    const { object } = step
+    if (step.kind === 'add') {
+      if (this.editor.selection === object) this.editor.select(null)
+      this.removeGlb(object)
+    } else {
+      if (step.kind === 'transform') applyTransform(object, step.before)
+      else this.glbObjects.add(object)
+      this.editor.select(object)
+    }
+    // 內容和那個版本完全相同。如果剛好是存檔時的版本，就不會再提醒儲存。
+    this.currentRevision = step.revision
+    this.callbacks.onCanUndoChange(this.history.length > 0)
     this.requestRender()
   }
 
@@ -267,10 +329,27 @@ export class Viewer {
   /** 移除所有物件，回到空場景。 */
   private clear() {
     this.editor.select(null)
+    this.clearHistory()
     this.removeIfcModel()
     for (const object of [...this.glbObjects.children]) this.removeGlb(object)
     this.replaceGrid(createEmptyGrid())
     this.axes.visible = true
+  }
+
+  private readonly markChanged = () => {
+    this.currentRevision = ++this.lastRevision
+  }
+
+  private record(step: HistoryStep) {
+    this.history.push(step)
+    this.callbacks.onCanUndoChange(true)
+  }
+
+  private clearHistory() {
+    for (let step = this.history.pop(); step; step = this.history.pop()) {
+      if (step.kind === 'remove') this.disposeGlb(step.object)
+    }
+    this.callbacks.onCanUndoChange(false)
   }
 
   private removeIfcModel() {
@@ -285,14 +364,21 @@ export class Viewer {
   }
 
   private removeGlb(object: Object3D) {
-    const { asset } = object.userData as GlbObjectInfo
     this.glbObjects.remove(object)
+    this.disposeGlb(object)
+  }
+
+  private disposeGlb(object: Object3D) {
+    const { asset } = object.userData as GlbObjectInfo
     disposeGlbObject(object)
     if (!this.getGlbAssets().includes(asset)) disposeGlbAsset(asset)
   }
 
+  /** 還在使用的模型，包含已經刪除但可以復原的物件。 */
   private getGlbAssets(): GlbAsset[] {
-    return this.glbObjects.children.map((object) => (object.userData as GlbObjectInfo).asset)
+    const removed = this.history.filter((step) => step.kind === 'remove')
+    const objects = [...this.glbObjects.children, ...removed.map((step) => step.object)]
+    return objects.map((object) => (object.userData as GlbObjectInfo).asset)
   }
 
   /**

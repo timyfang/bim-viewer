@@ -26,8 +26,11 @@ interface ObjectEditorOptions {
   orbit: OrbitControls
   requestRender: () => void
   onSelectionChange: (object: Object3D | null) => void
+  /** 使用者開始拖控制桿，物件還沒有改變。 */
+  onDragStart: (object: Object3D) => void
   /** 使用者用控制桿改變了物件。拖曳過程中會連續觸發。 */
   onObjectChange: () => void
+  onDragEnd: () => void
   /** 使用者按下刪除鍵。能不能刪除由外部決定。 */
   onDeleteKey: () => void
 }
@@ -53,6 +56,8 @@ export class ObjectEditor {
     this.transform.addEventListener('change', requestRender)
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       orbit.enabled = !value
+      if (!value) options.onDragEnd()
+      else if (this.selected) options.onDragStart(this.selected)
     })
     this.transform.addEventListener('objectChange', () => {
       if (this.transform.getMode() === 'scale') this.limitScale()
@@ -73,10 +78,15 @@ export class ObjectEditor {
     return this.selected
   }
 
+  /** 停用或正在拖控制桿時是 false，這時不能從別的地方改變物件。 */
+  get isReady(): boolean {
+    return this.enabled && !this.transform.dragging
+  }
+
   /** 停用時取消選取，並且不能選取或編輯物件，但仍然可以轉動視角。 */
   setEnabled(enabled: boolean) {
     if (!enabled) {
-      this.cancelDrag()
+      this.pressedAt = null
       this.select(null)
     }
     this.enabled = enabled
@@ -88,6 +98,8 @@ export class ObjectEditor {
 
   select(object: Object3D | null) {
     if (object === this.selected) return
+    // 觸控時可以一邊拖一邊按按鈕，換物件前要先結束拖曳。
+    this.cancelDrag()
     this.removeHighlight?.()
     this.selected = object
     if (object) {

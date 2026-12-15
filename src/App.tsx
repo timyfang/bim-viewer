@@ -14,7 +14,7 @@ import {
 import { SelectionToolbar } from './SelectionToolbar'
 import { readSourceFile } from './sourceFile'
 import { UnsavedDialog, type UnsavedAnswer } from './UnsavedDialog'
-import { useSaveShortcut } from './useSaveShortcut'
+import { useCtrlShortcut } from './useCtrlShortcut'
 import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
 import type { SceneObjectInfo } from './viewer/sceneObject'
@@ -40,6 +40,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
+  const [canUndo, setCanUndo] = useState(false)
   const [mode, setMode] = useState<TransformMode>('translate')
   const [question, setQuestion] = useState<{
     message: string
@@ -47,7 +48,11 @@ export function App() {
   } | null>(null)
   const busy = saving || !!loading || !!question
 
-  useSaveShortcut(() => void saveProject())
+  useCtrlShortcut('s', () => void saveProject())
+  useCtrlShortcut('z', () => {
+    // 對話框開著時，場景要保持不變。
+    if (!question) viewerRef.current?.undo()
+  })
   useUnloadWarning(() => viewerRef.current?.hasUnsavedChanges ?? false)
 
   useEffect(() => {
@@ -275,6 +280,14 @@ export function App() {
           >
             儲存專案
           </button>
+          <button
+            type="button"
+            disabled={!canUndo || !!loading}
+            title="Ctrl+Z 或 Cmd+Z"
+            onClick={() => viewerRef.current?.undo()}
+          >
+            上一步
+          </button>
         </div>
         <input ref={ifcInputRef} type="file" accept=".ifc" hidden onChange={handleInputChange} />
         <input
@@ -298,7 +311,11 @@ export function App() {
         )}
       </header>
       <main className="app-main">
-        <Viewport viewerRef={viewerRef} onSelectionChange={setSelection} />
+        <Viewport
+          viewerRef={viewerRef}
+          onSelectionChange={setSelection}
+          onCanUndoChange={setCanUndo}
+        />
         {!model && !selection && !loading && !dragging && (
           <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
         )}

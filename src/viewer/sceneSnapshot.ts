@@ -34,6 +34,12 @@ export function readTransform({ position, quaternion, scale }: Object3D): Transf
   }
 }
 
+export function isSameTransform(a: Transform, b: Transform): boolean {
+  return (['position', 'rotation', 'scale'] as const).every((key) =>
+    a[key].every((value, index) => value === b[key][index]),
+  )
+}
+
 export function applyTransform(object: Object3D, { position, rotation, scale }: Transform) {
   object.position.fromArray(position)
   object.quaternion.fromArray(rotation)
