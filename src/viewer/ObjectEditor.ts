@@ -215,7 +215,11 @@ export class ObjectEditor {
     const tolerance = (viewHeight / bounds.height) * CLICK_TOLERANCE
     this.raycaster.params.Line.threshold = tolerance
     this.raycaster.params.Points.threshold = tolerance
-    const [hit] = this.raycaster.intersectObjects([...this.containers], true)
+    // Raycaster 不會略過隱藏的物件。
+    const candidates = [...this.containers].flatMap(({ children }) =>
+      children.filter((child) => child.visible),
+    )
+    const [hit] = this.raycaster.intersectObjects(candidates, true)
 
     let object: Object3D | null = hit?.object ?? null
     while (object?.parent && !this.containers.has(object.parent)) object = object.parent

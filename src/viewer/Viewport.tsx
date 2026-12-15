@@ -12,6 +12,7 @@ export function Viewport({
   onSelectionChange,
   onScaleChange,
   onHistoryChange,
+  onObjectsChange,
 }: ViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
@@ -21,7 +22,12 @@ export function Viewport({
     if (!container) return
     let viewer: Viewer
     try {
-      viewer = new Viewer(container, { onSelectionChange, onScaleChange, onHistoryChange })
+      viewer = new Viewer(container, {
+        onSelectionChange,
+        onScaleChange,
+        onHistoryChange,
+        onObjectsChange,
+      })
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -32,7 +38,7 @@ export function Viewport({
       viewerRef.current = null
       viewer.dispose()
     }
-  }, [viewerRef, onSelectionChange, onScaleChange, onHistoryChange])
+  }, [viewerRef, onSelectionChange, onScaleChange, onHistoryChange, onObjectsChange])
 
   return (
     <div ref={containerRef} className="viewport">

@@ -3,16 +3,19 @@ import {
   Box3,
   Color,
   DirectionalLight,
+  Frustum,
   GridHelper,
   Group,
   HemisphereLight,
   MathUtils,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
+  Sphere,
   Vector3,
   WebGLRenderer,
   type WebGLRenderTarget,
@@ -30,13 +33,13 @@ import {
 import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
 import { getAverageScale, ObjectEditor, type TransformMode } from './ObjectEditor'
-import type { SceneObjectInfo } from './sceneObject'
+import type { SceneObjectInfo, SceneObjectItem } from './sceneObject'
 import {
-  applyTransform,
+  applyState,
   isSameTransform,
-  readTransform,
+  readState,
+  type ObjectState,
   type SceneSnapshot,
-  type Transform,
 } from './sceneSnapshot'
 
 /** 預設的觀看方向，從模型中心指向相機。 */
@@ -54,7 +57,7 @@ export interface SceneVersion {
 interface HistoryStep {
   object: Object3D
   /** null 代表這一步是加入或刪除物件。 */
-  transform: Transform | null
+  state: ObjectState | null
   revision: number
 }
 
@@ -68,6 +71,7 @@ export interface ViewerCallbacks {
   /** 選取的物件目前是原始大小的幾倍。 */
   onScaleChange: (scale: number) => void
   onHistoryChange: (history: HistoryState) => void
+  onObjectsChange: (objects: SceneObjectItem[]) => void
 }
 
 /**
@@ -99,7 +103,7 @@ export class Viewer {
   private readonly undoSteps: HistoryStep[] = []
   private readonly redoSteps: HistoryStep[] = []
   /** 正在拖控制桿或拉桿時，記錄拖曳前的狀態。 */
-  private dragStart: (HistoryStep & { transform: Transform }) | null = null
+  private dragStart: (HistoryStep & { state: ObjectState }) | null = null
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
@@ -137,7 +141,7 @@ export class Viewer {
       onDragStart: (object) => {
         this.dragStart = {
           object,
-          transform: readTransform(object),
+          state: readState(object),
           revision: this.currentRevision,
         }
       },
@@ -149,7 +153,7 @@ export class Viewer {
         const step = this.dragStart
         this.dragStart = null
         // 按了控制桿但沒有拖動，不算一個步驟。
-        if (step && !isSameTransform(step.transform, readTransform(step.object))) this.record(step)
+        if (step && !isSameTransform(step.state, readState(step.object))) this.record(step)
       },
       onDeleteKey: () => this.deleteSelection(),
     })
@@ -181,6 +185,7 @@ export class Viewer {
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
     this.fitCamera(bounds)
+    this.reportObjects()
     this.requestRender()
   }
 
@@ -195,8 +200,9 @@ export class Viewer {
     const object = createGlbObject(asset)
     this.placeOnGround(object)
     this.glbObjects.add(object)
-    this.record({ object, transform: null, revision: this.currentRevision })
+    this.record({ object, state: null, revision: this.currentRevision })
     this.markChanged()
+    this.reportObjects()
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
       this.fitCamera(new Box3().setFromObject(object))
     }
@@ -230,12 +236,12 @@ export class Viewer {
           source: this.ifcSource,
           elements: this.ifcModel.children.map((element) => ({
             expressId: (element.userData as IfcElementInfo).expressId,
-            ...readTransform(element),
+            ...readState(element),
           })),
         },
       glbObjects: this.glbObjects.children.map((object) => ({
         asset: (object.userData as GlbObjectInfo).asset,
-        ...readTransform(object),
+        ...readState(object),
       })),
       camera: {
         position: this.camera.position.toArray(),
@@ -256,15 +262,15 @@ export class Viewer {
           element,
         ]),
       )
-      for (const { expressId, ...transform } of ifc.elements) {
+      for (const { expressId, ...state } of ifc.elements) {
         // 開啟專案時已經確認過兩邊的構件一一對應。
-        applyTransform(elements.get(expressId)!, transform)
+        applyState(elements.get(expressId)!, state)
       }
     }
-    for (const { asset, ...transform } of glbObjects) {
+    for (const { asset, ...state } of glbObjects) {
       this.applyEnvironment(asset)
       const object = createGlbObject(asset)
-      applyTransform(object, transform)
+      applyState(object, state)
       this.glbObjects.add(object)
     }
     // 沒有 IFC 時，還是要依物件大小調整可視距離。
@@ -281,18 +287,43 @@ export class Viewer {
     )
     this.markChanged()
     this.markSaved(this.version)
+    this.reportObjects()
     this.requestRender()
   }
 
-  /** 刪除選取的 GLB 物件。選取的是 IFC 構件時不做任何事。 */
+  /** 從清單選取物件。物件完全不在畫面裡時，會移動視角讓它出現。 */
+  selectObject(id: number) {
+    const object = this.findObject(id)
+    if (!object?.visible || !this.editor.isReady) return
+    this.editor.select(object)
+    this.reveal(object)
+  }
+
+  setHidden(id: number, hidden: boolean) {
+    const object = this.findObject(id)
+    if (!object || !this.editor.isReady) return
+    if (this.editor.selection === object) this.editor.select(null)
+    this.record({ object, state: readState(object), revision: this.currentRevision })
+    object.visible = !hidden
+    this.markChanged()
+    this.reportObjects()
+    this.requestRender()
+  }
+
   deleteSelection() {
-    const object = this.editor.selection
-    if (!object || (object.userData as SceneObjectInfo).kind !== 'glb') return
-    this.editor.select(null)
+    if (this.editor.selection) this.deleteObject(this.editor.selection.id)
+  }
+
+  /** 刪除 GLB 物件。IFC 構件不能刪除，不做任何事。 */
+  deleteObject(id: number) {
+    const object = this.findObject(id)
+    if (object?.parent !== this.glbObjects || !this.editor.isReady) return
+    if (this.editor.selection === object) this.editor.select(null)
     this.glbObjects.remove(object)
     // 先不釋放資源，復原時要放回場景。
-    this.record({ object, transform: null, revision: this.currentRevision })
+    this.record({ object, state: null, revision: this.currentRevision })
     this.markChanged()
+    this.reportObjects()
     this.requestRender()
   }
 
@@ -354,6 +385,26 @@ export class Viewer {
     this.currentRevision = ++this.lastRevision
   }
 
+  /** 場景裡的所有物件。復原刪除的物件會排在最後，所以依編號排序，清單的順序才不會變。 */
+  private getObjects(): Object3D[] {
+    const glbObjects = [...this.glbObjects.children].sort((a, b) => a.id - b.id)
+    return [...glbObjects, ...(this.ifcModel?.children ?? [])]
+  }
+
+  private findObject(id: number): Object3D | undefined {
+    return this.getObjects().find((object) => object.id === id)
+  }
+
+  private reportObjects() {
+    this.callbacks.onObjectsChange(
+      this.getObjects().map(({ id, visible, userData }) => ({
+        id,
+        info: userData as SceneObjectInfo,
+        hidden: !visible,
+      })),
+    )
+  }
+
   private reportScale() {
     const object = this.editor.selection
     if (object) this.callbacks.onScaleChange(getAverageScale(object))
@@ -366,29 +417,30 @@ export class Viewer {
     this.reportHistory()
   }
 
-  /** 執行 from 的最後一個步驟，再移到 to。會選取受影響的物件，才看得出來改變了什麼。 */
+  /** 執行 from 的最後一個步驟，再移到 to。 */
   private moveStep(from: HistoryStep[], to: HistoryStep[]) {
     if (!this.editor.isReady) return
     const step = from.pop()
     if (!step) return
-    const { object, transform, revision } = step
-    if (transform) {
-      step.transform = readTransform(object)
-      applyTransform(object, transform)
-      this.editor.select(object)
+    const { object, state, revision } = step
+    if (state) {
+      step.state = readState(object)
+      applyState(object, state)
     } else if (object.parent) {
-      if (this.editor.selection === object) this.editor.select(null)
       this.glbObjects.remove(object)
     } else {
       this.glbObjects.add(object)
-      this.editor.select(object)
     }
+    // 選取受影響的物件，才看得出來改變了什麼。
+    if (object.parent && object.visible) this.editor.select(object)
+    else if (this.editor.selection === object) this.editor.select(null)
     // 內容和那個版本完全相同。如果剛好是存檔時的版本，就不會再提醒儲存。
     step.revision = this.currentRevision
     this.currentRevision = revision
     to.push(step)
     this.reportScale()
     this.reportHistory()
+    this.reportObjects()
     this.requestRender()
   }
 
@@ -508,6 +560,23 @@ export class Viewer {
     this.camera.far = Math.max(DEFAULT_FAR, radius * 50)
     this.camera.updateProjectionMatrix()
     this.moveCamera(center.clone().addScaledVector(VIEW_DIRECTION, distance), center)
+  }
+
+  /** 物件完全不在畫面裡時，保持觀看方向移到它前面，距離至少能看見整個物件。 */
+  private reveal(object: Object3D) {
+    const bounds = new Box3().setFromObject(object)
+    this.camera.updateMatrixWorld()
+    const { projectionMatrix, matrixWorldInverse } = this.camera
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse),
+    )
+    if (frustum.intersectsBox(bounds)) return
+
+    const { center, radius } = bounds.getBoundingSphere(new Sphere())
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize()
+    const fitDistance = radius / Math.sin(MathUtils.degToRad(this.camera.fov / 2))
+    const distance = Math.max(this.controls.getDistance(), fitDistance)
+    this.moveCamera(center.clone().addScaledVector(direction, distance), center)
   }
 
   private moveCamera(position: Vector3, target: Vector3) {

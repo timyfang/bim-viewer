@@ -3,6 +3,7 @@ import { createIfcModel } from './ifc/ifcModel'
 import { loadIfc } from './ifc/loadIfc'
 import type { IfcProgress } from './ifc/types'
 import { LoadingPanel, type LoadingState } from './LoadingPanel'
+import { ObjectPanel } from './ObjectPanel'
 import { openProject, packProject } from './project/projectFile'
 import {
   canPickProject,
@@ -17,7 +18,7 @@ import { UnsavedDialog, type UnsavedAnswer } from './UnsavedDialog'
 import { useCtrlShortcut } from './useCtrlShortcut'
 import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
-import type { SceneObjectInfo } from './viewer/sceneObject'
+import type { SceneObjectInfo, SceneObjectItem } from './viewer/sceneObject'
 import type { HistoryState, Viewer } from './viewer/Viewer'
 import { Viewport } from './viewer/Viewport'
 
@@ -40,6 +41,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
+  const [objects, setObjects] = useState<SceneObjectItem[]>([])
   const [scale, setScale] = useState(1)
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
@@ -328,41 +330,52 @@ export function App() {
           </p>
         )}
       </header>
-      <main className="app-main">
-        <Viewport
-          viewerRef={viewerRef}
-          onSelectionChange={setSelection}
-          onScaleChange={setScale}
-          onHistoryChange={setHistory}
+      <div className="app-body">
+        <ObjectPanel
+          objects={objects}
+          selection={selection}
+          disabled={!!loading}
+          onSelect={(id) => viewerRef.current?.selectObject(id)}
+          onHiddenChange={(id, hidden) => viewerRef.current?.setHidden(id, hidden)}
+          onDelete={(id) => viewerRef.current?.deleteObject(id)}
         />
-        {!model && !selection && !loading && !dragging && (
-          <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
-        )}
-        {model && !selection && !loading && (
-          <p className="empty-hint">點選物件，就能移動、旋轉或縮放</p>
-        )}
-        {selection && (
-          <SelectionToolbar
-            selection={selection}
-            mode={mode}
-            scale={scale}
-            onModeChange={handleModeChange}
-            onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
-            onScaleFinish={() => viewerRef.current?.finishScaling()}
-            onDelete={() => viewerRef.current?.deleteSelection()}
+        <main className="app-main">
+          <Viewport
+            viewerRef={viewerRef}
+            onSelectionChange={setSelection}
+            onScaleChange={setScale}
+            onHistoryChange={setHistory}
+            onObjectsChange={setObjects}
           />
-        )}
-        {error && (
-          <div className="error-banner" role="alert">
-            <p>{error}</p>
-            <button type="button" onClick={() => setError(null)}>
-              關閉
-            </button>
-          </div>
-        )}
-        {loading && <LoadingPanel {...loading} />}
-        {dragging && !busy && <div className="drop-overlay">放開以載入檔案</div>}
-      </main>
+          {!model && !selection && !loading && !dragging && (
+            <p className="empty-hint">把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>
+          )}
+          {model && !selection && !loading && (
+            <p className="empty-hint">點選物件，就能移動、旋轉或縮放</p>
+          )}
+          {selection && (
+            <SelectionToolbar
+              selection={selection}
+              mode={mode}
+              scale={scale}
+              onModeChange={handleModeChange}
+              onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
+              onScaleFinish={() => viewerRef.current?.finishScaling()}
+              onDelete={() => viewerRef.current?.deleteSelection()}
+            />
+          )}
+          {error && (
+            <div className="error-banner" role="alert">
+              <p>{error}</p>
+              <button type="button" onClick={() => setError(null)}>
+                關閉
+              </button>
+            </div>
+          )}
+          {loading && <LoadingPanel {...loading} />}
+          {dragging && !busy && <div className="drop-overlay">放開以載入檔案</div>}
+        </main>
+      </div>
       {question && <UnsavedDialog message={question.message} onAnswer={question.answer} />}
     </div>
   )

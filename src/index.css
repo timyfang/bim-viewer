@@ -66,10 +66,123 @@ button:disabled {
   font-weight: 600;
 }
 
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .app-main {
   position: relative;
   flex: 1;
+  min-width: 0;
+}
+
+.object-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 240px;
+  border-right: 1px solid #d5dae0;
+  background: #fff;
+}
+
+.object-panel.collapsed {
+  width: auto;
+}
+
+.panel-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 13px 8px 16px;
+  border: 0;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+.panel-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+/* 收合後整條都可以點，文字和箭頭留在最上面。 */
+.collapsed .panel-toggle {
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.object-panel-empty {
+  margin: 0;
+  padding: 0 16px;
+  color: #52606d;
+}
+
+.object-list {
+  flex: 1;
   min-height: 0;
+  overflow-y: auto;
+}
+
+.object-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.object-list li {
+  display: flex;
+  align-items: center;
+}
+
+.object-group {
+  padding: 4px 16px 0;
+  color: #52606d;
+  font-size: 13px;
+}
+
+.object-row {
+  padding: 0 8px;
+}
+
+.object-row:hover {
+  background: #f1f4f7;
+}
+
+.object-row.selected {
+  background: #dfeafa;
+}
+
+.object-row button {
+  border-color: transparent;
+  background: none;
+}
+
+.object-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.name-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  padding: 5px;
+  color: #52606d;
+}
+
+.object-row .icon-button:hover {
+  background: #d5dae0;
 }
 
 .viewport {

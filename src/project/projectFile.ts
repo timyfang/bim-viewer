@@ -30,9 +30,9 @@ export function packProject({ ifc, glbObjects, camera }: SceneSnapshot): Promise
       // 不同模型可能有同名的檔案，各自放一個資料夾。
       files: files.map(({ name, data }) => addFile(`glb/${index + 1}/${name}`, data)),
     })),
-    glbObjects: glbObjects.map(({ asset, ...transform }) => ({
+    glbObjects: glbObjects.map(({ asset, ...state }) => ({
       asset: assets.indexOf(asset),
-      ...transform,
+      ...state,
     })),
     camera,
   }
@@ -77,9 +77,9 @@ export async function openProject(
     ifcModel,
     snapshot: {
       ifc: manifest.ifc && ifcSource && { source: ifcSource, elements: manifest.ifc.elements },
-      glbObjects: manifest.glbObjects.map(({ asset, ...transform }) => ({
+      glbObjects: manifest.glbObjects.map(({ asset, ...state }) => ({
         asset: assets[asset],
-        ...(manifest.version === 1 ? moveOriginToBottom(transform, assets[asset]) : transform),
+        ...(manifest.version === 1 ? moveOriginToBottom(state, assets[asset]) : state),
       })),
       camera: manifest.camera,
     },

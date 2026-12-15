@@ -1,4 +1,4 @@
-import type { CameraView, Transform } from '../viewer/sceneSnapshot'
+import type { CameraView, ObjectState } from '../viewer/sceneSnapshot'
 
 export const MANIFEST_PATH = 'project.json'
 export const FORMAT = 'bim-viewer-project'
@@ -9,11 +9,11 @@ export const VERSION = 2
 export interface ProjectManifest {
   format: typeof FORMAT
   version: 1 | typeof VERSION
-  ifc: { file: string; elements: ({ expressId: number } & Transform)[] } | null
+  ifc: { file: string; elements: ({ expressId: number } & ObjectState)[] } | null
   /** 每個模型的檔案，第一個是 .glb 或 .gltf，後面是它引用的 .bin 和貼圖。 */
   glbAssets: { files: string[] }[]
   /** asset 是 glbAssets 的索引。 */
-  glbObjects: ({ asset: number } & Transform)[]
+  glbObjects: ({ asset: number } & ObjectState)[]
   camera: CameraView
 }
 
@@ -66,7 +66,7 @@ function isIfc(value: unknown): boolean {
     typeof value.file === 'string' &&
     Array.isArray(value.elements) &&
     value.elements.every(
-      (element) => isTransform(element) && Number.isInteger(element.expressId),
+      (element) => isObjectState(element) && Number.isInteger(element.expressId),
     )
   )
 }
@@ -82,19 +82,20 @@ function isAsset(value: unknown): boolean {
 
 function isGlbObject(value: unknown, assetCount: number): boolean {
   return (
-    isTransform(value) &&
+    isObjectState(value) &&
     Number.isInteger(value.asset) &&
     (value.asset as number) >= 0 &&
     (value.asset as number) < assetCount
   )
 }
 
-function isTransform(value: unknown): value is Record<string, unknown> {
+function isObjectState(value: unknown): value is Record<string, unknown> {
   return (
     isRecord(value) &&
     isNumbers(value.position, 3) &&
     isNumbers(value.rotation, 4) &&
-    isNumbers(value.scale, 3)
+    isNumbers(value.scale, 3) &&
+    (value.hidden === undefined || typeof value.hidden === 'boolean')
   )
 }
 

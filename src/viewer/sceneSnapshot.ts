@@ -12,6 +12,12 @@ export interface Transform {
   scale: Vector3Tuple
 }
 
+/** 物件可以編輯的所有狀態，會存進專案檔，也用來復原和重做。 */
+export interface ObjectState extends Transform {
+  /** 顯示中的物件沒有這個欄位，早期的專案檔也沒有。 */
+  hidden?: boolean
+}
+
 export interface CameraView {
   position: Vector3Tuple
   target: Vector3Tuple
@@ -21,16 +27,17 @@ export interface CameraView {
 
 /** 還原場景需要的所有資訊。 */
 export interface SceneSnapshot {
-  ifc: { source: SourceFile; elements: ({ expressId: number } & Transform)[] } | null
-  glbObjects: ({ asset: GlbAsset } & Transform)[]
+  ifc: { source: SourceFile; elements: ({ expressId: number } & ObjectState)[] } | null
+  glbObjects: ({ asset: GlbAsset } & ObjectState)[]
   camera: CameraView
 }
 
-export function readTransform({ position, quaternion, scale }: Object3D): Transform {
+export function readState({ position, quaternion, scale, visible }: Object3D): ObjectState {
   return {
     position: position.toArray(),
     rotation: quaternion.toArray(),
     scale: scale.toArray(),
+    ...(!visible && { hidden: true }),
   }
 }
 
@@ -40,8 +47,9 @@ export function isSameTransform(a: Transform, b: Transform): boolean {
   )
 }
 
-export function applyTransform(object: Object3D, { position, rotation, scale }: Transform) {
+export function applyState(object: Object3D, { position, rotation, scale, hidden }: ObjectState) {
   object.position.fromArray(position)
   object.quaternion.fromArray(rotation)
   object.scale.fromArray(scale)
+  object.visible = !hidden
 }
