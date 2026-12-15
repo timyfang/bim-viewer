@@ -48,12 +48,24 @@ export async function chooseTarget(suggestedName: string): Promise<ProjectTarget
 
 export const canPickProject = () => !!window.showOpenFilePicker
 
-/** 讓使用者選擇要開啟的專案檔，取消時回傳 null。之後儲存會覆寫同一個檔案。 */
-export async function pickProject(): Promise<{ file: File; target: ProjectTarget } | null> {
+export interface PickedProject {
+  name: string
+  /** 真正要讀取時才呼叫。太早取得的話，檔案之後被改寫就不能讀了。 */
+  getFile: () => Promise<File>
+  /** 之後儲存會覆寫同一個檔案。不知道檔案位置時是 null。 */
+  target: ProjectTarget | null
+}
+
+/** 讓使用者選擇要開啟的專案檔，取消時回傳 null。 */
+export async function pickProject(): Promise<PickedProject | null> {
   const handles = await ignoreCancel(window.showOpenFilePicker!(PICKER_OPTIONS))
   if (!handles) return null
   const [handle] = handles
-  return { file: await handle.getFile(), target: createFileTarget(handle) }
+  return {
+    name: handle.name,
+    getFile: () => handle.getFile(),
+    target: createFileTarget(handle),
+  }
 }
 
 function createFileTarget(handle: WritableFileHandle): ProjectTarget {

@@ -246,3 +246,42 @@ button:disabled {
   background: #1d6fd8;
   color: #fff;
 }
+
+.unsaved-dialog {
+  width: 400px;
+  max-width: calc(100% - 32px);
+  padding: 20px 24px;
+  border: 1px solid #d5dae0;
+  border-radius: 10px;
+  color: inherit;
+}
+
+.unsaved-dialog::backdrop {
+  background: rgb(31 41 51 / 40%);
+}
+
+.unsaved-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.unsaved-dialog p {
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.primary-button {
+  border-color: #1d6fd8;
+  background: #1d6fd8;
+  color: #fff;
+}
+
+.primary-button:hover {
+  background: #195fba;
+}

@@ -116,6 +116,8 @@ export class ObjectEditor {
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
     if (!this.selected || this.transform.dragging) return
+    // 對話框開著時，按鍵是給對話框的。
+    if (event.target instanceof Element && event.target.closest('dialog')) return
     if (event.key === 'Escape') this.select(null)
     // Mac 鍵盤的刪除鍵是 Backspace。
     if (event.key === 'Delete' || event.key === 'Backspace') this.options.onDeleteKey()

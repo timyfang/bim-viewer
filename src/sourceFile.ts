@@ -5,5 +5,10 @@ export interface SourceFile {
 }
 
 export async function readSourceFile(file: File): Promise<SourceFile> {
-  return { name: file.name, data: await file.arrayBuffer() }
+  try {
+    return { name: file.name, data: await file.arrayBuffer() }
+  } catch (error) {
+    console.error(error)
+    throw new Error(`無法讀取 ${file.name}，檔案可能已被修改、移動或刪除。`)
+  }
 }

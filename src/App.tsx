@@ -8,10 +8,12 @@ import {
   canPickProject,
   chooseTarget,
   pickProject,
+  type PickedProject,
   type ProjectTarget,
 } from './project/projectStorage'
 import { SelectionToolbar } from './SelectionToolbar'
 import { readSourceFile } from './sourceFile'
+import { UnsavedDialog, type UnsavedAnswer } from './UnsavedDialog'
 import { useSaveShortcut } from './useSaveShortcut'
 import { useUnloadWarning } from './useUnloadWarning'
 import type { TransformMode } from './viewer/ObjectEditor'
@@ -39,7 +41,11 @@ export function App() {
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
   const [mode, setMode] = useState<TransformMode>('translate')
-  const busy = saving || !!loading
+  const [question, setQuestion] = useState<{
+    message: string
+    answer: (answer: UnsavedAnswer) => void
+  } | null>(null)
+  const busy = saving || !!loading || !!question
 
   useSaveShortcut(() => void saveProject())
   useUnloadWarning(() => viewerRef.current?.hasUnsavedChanges ?? false)
@@ -59,7 +65,10 @@ export function App() {
     const glbFiles = files.filter((file) => /\.(glb|gltf)$/i.test(file.name))
     if (projectFiles.length > 0) {
       if (files.length > 1) setError('專案檔請單獨開啟，不要和其他檔案一起選取。')
-      else await loadProject(viewer, files[0], null)
+      else {
+        const [file] = files
+        await loadProject(viewer, { name: file.name, getFile: async () => file, target: null })
+      }
       return
     }
     if (ifcFiles.length > 1) {
@@ -70,6 +79,12 @@ export function App() {
       const names = files.map((file) => `「${file.name}」`).join('、')
       setError(`無法載入${names}。請選擇 .ifc、.glb、.gltf，或專案的 .zip 檔案。`)
       return
+    }
+
+    // 場景裡還沒有 IFC 時，載入 IFC 不會蓋掉任何東西。
+    if (ifcFiles.length > 0 && model) {
+      const message = `載入「${ifcFiles[0].name}」會取代目前的 IFC 模型和對構件的變更，GLB 物件會保留。`
+      if (!(await confirmReplace(viewer, message))) return
     }
 
     setError(null)
@@ -113,22 +128,32 @@ export function App() {
     }
     try {
       const picked = await pickProject()
-      if (picked && viewerRef.current) {
-        await loadProject(viewerRef.current, picked.file, picked.target)
-      }
+      if (picked && viewerRef.current) await loadProject(viewerRef.current, picked)
     } catch (reason) {
       console.error(reason)
       setError('無法開啟選取的檔案。')
     }
   }
 
-  async function loadProject(viewer: Viewer, file: File, target: ProjectTarget | null) {
+  /** 有未儲存的變更時先詢問。回傳 false 代表不要繼續。 */
+  async function confirmReplace(viewer: Viewer, message: string): Promise<boolean> {
+    if (!viewer.hasUnsavedChanges) return true
+    const answer = await new Promise<UnsavedAnswer>((resolve) =>
+      setQuestion({ message, answer: resolve }),
+    )
+    setQuestion(null)
+    if (answer === 'save') return saveProject()
+    return answer === 'discard'
+  }
+
+  async function loadProject(viewer: Viewer, { name, getFile, target }: PickedProject) {
+    if (!(await confirmReplace(viewer, `開啟「${name}」會取代整個場景。`))) return
     setError(null)
-    setLoading({ fileName: file.name, label: '讀取專案', ratio: null })
+    setLoading({ fileName: name, label: '讀取專案', ratio: null })
     try {
-      const { data } = await readSourceFile(file)
+      const { data } = await readSourceFile(await getFile())
       const { snapshot, ifcModel } = await openProject(data, (progress) =>
-        showIfcProgress(file.name, progress),
+        showIfcProgress(name, progress),
       )
       // 全部解析成功才動到場景，開啟失敗時原本的場景不受影響。
       viewer.restoreSnapshot(snapshot, ifcModel)
@@ -141,18 +166,19 @@ export function App() {
           },
       )
     } catch (reason) {
-      setError(`無法開啟「${file.name}」：${getMessage(reason)}`)
+      setError(`無法開啟「${name}」：${getMessage(reason)}`)
     } finally {
       setLoading(null)
     }
   }
 
-  async function saveProject() {
+  /** 回傳是否儲存成功。使用者取消選擇位置時也是 false。 */
+  async function saveProject(): Promise<boolean> {
     const viewer = viewerRef.current
-    if (!viewer || busy) return
+    if (!viewer || busy) return false
     if (viewer.isEmpty) {
       setError('場景裡沒有物件可以儲存。')
-      return
+      return false
     }
     setError(null)
     setSavedMessage(null)
@@ -160,17 +186,19 @@ export function App() {
     try {
       const baseName = model?.fileName.replace(/\.[^.]+$/, '') ?? '專案'
       const target = targetRef.current ?? (await chooseTarget(`${baseName}.zip`))
-      if (!target) return
+      if (!target) return false
       await target.prepare()
       const revision = viewer.revision
       await target.write(await packProject(viewer.takeSnapshot()))
       viewer.markSaved(revision)
       targetRef.current = target
       setSavedMessage(target.savedMessage)
+      return true
     } catch (reason) {
       // 檔案可能被移走或沒有權限，下次儲存時重新選位置。
       targetRef.current = null
       setError(`無法儲存專案：${getMessage(reason)}`)
+      return false
     } finally {
       setSaving(false)
     }
@@ -284,6 +312,7 @@ export function App() {
         {loading && <LoadingPanel {...loading} />}
         {dragging && !busy && <div className="drop-overlay">放開以載入檔案</div>}
       </main>
+      {question && <UnsavedDialog message={question.message} onAnswer={question.answer} />}
     </div>
   )
 }
