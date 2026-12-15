@@ -1,4 +1,13 @@
-import { Box3, Group, Material, SkinnedMesh, Texture, Vector3, type Object3D } from 'three'
+import {
+  Box3,
+  Group,
+  InstancedMesh,
+  Material,
+  SkinnedMesh,
+  Texture,
+  Vector3,
+  type Object3D,
+} from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import type { SourceFile } from '../sourceFile'
 import { isDrawable } from '../viewer/highlight'
@@ -40,6 +49,8 @@ export function createGlbObject(asset: GlbAsset): Group {
 export function disposeGlbObject(object: Object3D) {
   object.traverse((child) => {
     if (child instanceof SkinnedMesh) child.skeleton.dispose()
+    // 每一份都有自己的 instanceMatrix，不會隨共用的幾何一起釋放。
+    if (child instanceof InstancedMesh) child.dispose()
   })
 }
 
