@@ -60,6 +60,7 @@ button:disabled {
 }
 
 .app-header h1 {
+  flex: none;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
