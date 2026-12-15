@@ -13,7 +13,7 @@
 |---|---|---|
 | `Building-Architecture.ifc` | 主要測試檔 | [buildingSMART/Certification-datasets](https://github.com/buildingSMART/Certification-datasets/blob/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/Simple-Scene/Building-Architecture.ifc) |
 | `wall-with-opening-and-window.ifc` | 測試牆面開口和窗 | [同一個 repo](https://github.com/buildingSMART/Certification-datasets/blob/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/ISO%20Spec%20-%20ReferenceView_V1.2/wall-with-opening-and-window.ifc) |
-| `basepalmtree01.glb` | GLB 測試檔 | [opensource3dassets.com](https://www.opensource3dassets.com/en/gallery?avatar=basepalmtree01)，需在網頁上手動下載 |
+| `BasePalmTree01.glb` | GLB 測試檔 | [opensource3dassets.com](https://www.opensource3dassets.com/en/gallery?avatar=basepalmtree01)，需在網頁上手動下載 |
 
 題目附的 IFC 連結已失效（404），因為該 repo 在 2026-09-02 改名並搬動了資料夾。上表是新位置。
 
