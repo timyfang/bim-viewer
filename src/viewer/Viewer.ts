@@ -39,6 +39,11 @@ const GRID_COLOR = 0xc9d0d8
 const GRID_CENTER_COLOR = 0x8a94a0
 const DEFAULT_FAR = 2000
 
+export interface SceneVersion {
+  revision: number
+  isEmpty: boolean
+}
+
 /**
  * 管理 three.js 的場景、相機和繪製，不依賴 React。
  *
@@ -62,7 +67,7 @@ export class Viewer {
   private frameId = 0
   /** 場景內容每改變一次就加一。轉動視角不算。 */
   private currentRevision = 0
-  private savedRevision = 0
+  private saved: SceneVersion = { revision: 0, isEmpty: true }
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
@@ -119,7 +124,7 @@ export class Viewer {
     this.editor.containers.add(model)
     this.currentRevision++
     // 場景裡只有剛載入的 IFC，還沒有任何編輯，不需要提醒儲存。
-    if (this.glbObjects.children.length === 0) this.markSaved(this.currentRevision)
+    if (this.glbObjects.children.length === 0) this.markSaved(this.version)
 
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
@@ -150,17 +155,19 @@ export class Viewer {
   }
 
   /** 目前的場景版本。儲存前先記下來，完成後交給 markSaved()。 */
-  get revision(): number {
-    return this.currentRevision
+  get version(): SceneVersion {
+    return { revision: this.currentRevision, isEmpty: this.isEmpty }
   }
 
   get hasUnsavedChanges(): boolean {
-    return !this.isEmpty && this.currentRevision !== this.savedRevision
+    // 存過內容再刪光，也是需要儲存的變更。從頭到尾都是空的才不用。
+    if (this.isEmpty && this.saved.isEmpty) return false
+    return this.currentRevision !== this.saved.revision
   }
 
   /** 記錄這個版本已經儲存。儲存期間如果又有變更，仍然會算是未儲存。 */
-  markSaved(revision: number) {
-    this.savedRevision = revision
+  markSaved(version: SceneVersion) {
+    this.saved = version
   }
 
   takeSnapshot(): SceneSnapshot {
@@ -208,13 +215,15 @@ export class Viewer {
       this.glbObjects.add(object)
     }
     // 沒有 IFC 時，還是要依物件大小調整可視距離。
-    if (!ifcModel) this.fitCamera(new Box3().setFromObject(this.glbObjects))
+    if (!ifcModel && glbObjects.length > 0) {
+      this.fitCamera(new Box3().setFromObject(this.glbObjects))
+    }
     this.moveCamera(
       new Vector3().fromArray(camera.position),
       new Vector3().fromArray(camera.target),
     )
     this.currentRevision++
-    this.markSaved(this.currentRevision)
+    this.markSaved(this.version)
     this.requestRender()
   }
 

@@ -188,7 +188,7 @@ export function App() {
   async function saveProject(): Promise<boolean> {
     const viewer = viewerRef.current
     if (!viewer || busy) return false
-    if (viewer.isEmpty) {
+    if (viewer.isEmpty && !viewer.hasUnsavedChanges) {
       setError('場景裡沒有物件可以儲存。')
       return false
     }
@@ -200,9 +200,9 @@ export function App() {
       const target = targetRef.current ?? (await chooseTarget(`${baseName}.zip`))
       if (!target) return false
       await target.prepare()
-      const revision = viewer.revision
+      const version = viewer.version
       await target.write(await packProject(viewer.takeSnapshot()))
-      viewer.markSaved(revision)
+      viewer.markSaved(version)
       targetRef.current = target
       setSavedMessage(target.savedMessage)
       return true
