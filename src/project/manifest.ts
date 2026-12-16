@@ -30,7 +30,9 @@ export function parseManifest(text: string): ProjectManifest {
     throw new Error('這個專案檔的版本和目前的程式不相容。')
   }
   if (!isManifest(value)) throw new Error('專案檔裡的 project.json 內容不完整。')
-  return value
+  // 只留下認得的欄位。範例模型用其他欄位表示視角，檔案裡多出來的內容不能被當成那一種。
+  const { position, target, clip } = value.camera
+  return { ...value, camera: { position, target, clip } }
 }
 
 function isManifest(value: Record<string, unknown>): value is Record<string, unknown> & ProjectManifest {

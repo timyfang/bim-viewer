@@ -198,6 +198,8 @@ export function App() {
     try {
       const { scene, ifcModel } = await load()
       // 全部解析成功才動到場景，失敗時原本的場景不受影響。
+      // 先忘記原本的儲存位置。萬一換到一半出錯，之後儲存才不會蓋掉原本的專案。
+      targetRef.current = null
       viewer.restoreScene(scene, ifcModel)
       targetRef.current = target
       setModel(
