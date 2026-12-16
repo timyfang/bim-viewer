@@ -26,7 +26,7 @@ npm install && npm run dev
 | `npm run build` | 型別檢查和正式建置，輸出到 `dist/` |
 | `npm run preview` | 在本機預覽建置結果，網址是 <http://localhost:4173/bim-viewer/> |
 | `npm run samples` | 下載測試檔到 `public/samples/` |
-| `npm test` | 執行自動測試，涵蓋復原、重做和拖曳控制桿 |
+| `npm test` | 執行自動測試，涵蓋復原、重做、拖曳控制桿、專案檔和座標輸入 |
 | `npm run test:browser -- <瀏覽器執行檔>` | 建置後，在指定的瀏覽器自動走一遍完整流程 |
 
 ## 測試檔
@@ -103,7 +103,7 @@ npm install && npm run dev
 |---|---|
 | Chrome 156（Claude 桌面版內建瀏覽器） | 主要的測試環境。系統的選檔視窗和離開提醒視窗在這裡無法操作，改在一般的 Chrome 測試 |
 | 一般的 Chrome | 實測選擇位置儲存、直接覆寫（E8）和離開提醒（E10），都正常 |
-| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，14 個步驟都通過，console 沒有錯誤 |
+| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，14 個步驟都通過，console 沒有錯誤。Chromium 90 是在第 2 次審查修正之前測的 |
 | Edge 90 | 沒有實測，找不到官方提供的版本。它和 Chrome 90 使用相同的 Chromium 核心 |
 
 - 沒有硬體加速時，地面的格線會缺一部分，其他顯示正常。新舊版本都一樣。
@@ -122,6 +122,7 @@ npm install && npm run dev
 
 - 載入 IFC 或開啟專案後，之前的步驟就不能再復原或重做。步驟不會存進專案檔。
 - 按了上一步之後再做新的編輯，原本可以重做的步驟就會消失。
+- 最多保留 100 步，以及最近刪除的 10 個模型。超過時，最早的步驟就不能再復原。
 
 ### 拖曳控制桿
 
@@ -129,7 +130,7 @@ npm install && npm run dev
 
 ### 模型
 
-- 座標是 IFC 構件中心的位置，GLB 物件則是底部的中心，不是 IFC 檔案裡記錄的構件起點。
+- 座標是 IFC 構件中心的位置，GLB 物件則是底部的中心，不是 IFC 檔案裡記錄的構件起點。可以輸入的範圍是正負一千萬公尺，超過時會恢復原本的數值。
 - 拉桿的縮放範圍是原始大小的 10% 到 1000%。用物件上的控制桿可以到 0.01 到 100 倍。
 - 模型引用不同資料夾裡的同名檔案時無法載入，請改用 `.glb`。
 - 不支援 KTX2 貼圖，動畫不會播放。Meshopt 壓縮已經接上解碼器，但沒有檔案可以測試。
@@ -161,4 +162,4 @@ npm install && npm run dev
 - [docs/CHALLENGES.md](docs/CHALLENGES.md)：主要挑戰與解法
 - [docs/SPEC.md](docs/SPEC.md)：驗收清單
 - [docs/PROGRESS.md](docs/PROGRESS.md)：開發紀錄
-- [docs/reviews/codex-review-1.md](docs/reviews/codex-review-1.md)：第三方程式碼審查的驗證結果
+- [docs/reviews/codex-review-1.md](docs/reviews/codex-review-1.md)、[codex-review-2.md](docs/reviews/codex-review-2.md)：兩次程式碼審查的驗證結果
