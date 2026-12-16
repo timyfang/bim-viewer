@@ -44,7 +44,7 @@ npm run dev       # 啟動開發伺服器
 npm run build     # 型別檢查 + 正式建置
 npm run preview   # 在本機預覽建置結果，網址是 http://localhost:4173/bim-viewer/
 npm run samples   # 下載測試檔到 public/samples/
-npm test          # 自動測試：復原、重做、拖曳控制桿、專案檔、座標輸入
+npm test          # 自動測試：復原、重做、拖曳控制桿、重設視角、專案檔、數值輸入
 npm run test:browser -- <瀏覽器執行檔>   # 建置後，在指定的瀏覽器走一遍完整流程
 ```
 
