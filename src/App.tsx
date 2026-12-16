@@ -35,6 +35,8 @@ export function App() {
   const projectInputRef = useRef<HTMLInputElement>(null)
   /** 上次儲存或開啟的專案檔。有值時，儲存會直接覆寫它。 */
   const targetRef = useRef<ProjectTarget>(null)
+  /** 正在開啟檔案。busy 要等畫面更新才會改變，擋不住同時觸發的第二次。 */
+  const openingRef = useRef(false)
   const [model, setModel] = useState<{ fileName: string; elementCount: number } | null>(null)
   const [loading, setLoading] = useState<LoadingState | null>(null)
   const [saving, setSaving] = useState(false)
@@ -65,9 +67,20 @@ export function App() {
     return () => clearTimeout(timer)
   }, [savedMessage])
 
-  async function openFiles(files: File[]) {
+  /** 一次只能開啟一批檔案，否則後完成的會無聲取代先完成的。 */
+  async function openExclusively(open: (viewer: Viewer) => Promise<void>) {
     const viewer = viewerRef.current
-    if (!viewer || busy || files.length === 0) return
+    if (!viewer || busy || openingRef.current) return
+    openingRef.current = true
+    try {
+      await open(viewer)
+    } finally {
+      openingRef.current = false
+    }
+  }
+
+  async function openFiles(viewer: Viewer, files: File[]) {
+    if (files.length === 0) return
 
     const projectFiles = files.filter((file) => /\.zip$/i.test(file.name))
     const ifcFiles = files.filter((file) => /\.ifc$/i.test(file.name))
@@ -139,7 +152,7 @@ export function App() {
     }
     try {
       const picked = await pickProject()
-      if (picked && viewerRef.current) await loadProject(viewerRef.current, picked)
+      if (picked) await openExclusively((viewer) => loadProject(viewer, picked))
     } catch (reason) {
       console.error(reason)
       setError('無法開啟選取的檔案。')
@@ -174,9 +187,7 @@ export function App() {
     })
   }
 
-  async function loadSample() {
-    const viewer = viewerRef.current
-    if (!viewer || busy) return
+  async function loadSample(viewer: Viewer) {
     // 刪光物件後畫面也是空的，這時可能還有未儲存的變更。
     if (!(await confirmReplace(viewer, '載入範例模型會取代整個場景。'))) return
     const showDownload = (fileName: string, ratio: number) =>
@@ -268,7 +279,8 @@ export function App() {
   }
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    void openFiles([...(event.target.files ?? [])])
+    const files = [...(event.target.files ?? [])]
+    void openExclusively((viewer) => openFiles(viewer, files))
     // 清空後，重複選同一個檔案也會觸發 change。
     event.target.value = ''
   }
@@ -287,7 +299,8 @@ export function App() {
   function handleDrop(event: DragEvent) {
     event.preventDefault()
     setDragging(false)
-    void openFiles([...event.dataTransfer.files])
+    const files = [...event.dataTransfer.files]
+    void openExclusively((viewer) => openFiles(viewer, files))
   }
 
   return (
@@ -379,7 +392,7 @@ export function App() {
                 type="button"
                 className="primary-button"
                 disabled={busy}
-                onClick={() => void loadSample()}
+                onClick={() => void openExclusively(loadSample)}
               >
                 載入範例模型
               </button>
