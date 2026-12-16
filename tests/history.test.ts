@@ -125,6 +125,16 @@ describe('每種操作都算一個步驟，可以復原和重做', () => {
     assert.equal(scene.stepCount.undo, undo, '角度相同時不算步驟')
   })
 
+  test('輸入各方向的大小', () => {
+    const scene = new TestScene()
+    const [wall] = scene.elements
+    scene.select(wall, 'scale')
+    assertOneStep(scene, () => scene.viewer.scaleSelectionTo([1, 2, 3]))
+    // IFC 的 Z 是高度，對應 three.js 的 Y。
+    assert.deepEqual(wall.scale.toArray(), [1, 3, 2])
+    assert.deepEqual(scene.transform.scale, [1, 2, 3])
+  })
+
   test('加入 GLB', () => {
     const scene = new TestScene()
     assertOneStep(scene, () => scene.addGlb(createTestAsset().asset))

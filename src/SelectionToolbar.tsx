@@ -15,6 +15,8 @@ const MODES: { mode: TransformMode; label: string }[] = [
 /** 公尺。大地座標通常是幾百萬，超過這個範圍應該是打錯了。 */
 const POSITION_RANGE: NumberRange = [-10_000_000, 10_000_000]
 const ANGLE_RANGE: NumberRange = [-360, 360]
+/** 和控制桿的範圍相同，0.01 到 100 倍。 */
+const PERCENT_RANGE: NumberRange = [1, 10_000]
 
 interface SelectionToolbarProps {
   selection: SceneObjectInfo
@@ -23,6 +25,7 @@ interface SelectionToolbarProps {
   onModeChange: (mode: TransformMode) => void
   onPositionChange: (position: Vector3Tuple) => void
   onRotationChange: (angles: Vector3Tuple) => void
+  onAxisScaleChange: (scale: Vector3Tuple) => void
   onScaleChange: (scale: number) => void
   onScaleFinish: () => void
   onDelete: () => void
@@ -35,6 +38,7 @@ export function SelectionToolbar({
   onModeChange,
   onPositionChange,
   onRotationChange,
+  onAxisScaleChange,
   onScaleChange,
   onScaleFinish,
   onDelete,
@@ -62,7 +66,24 @@ export function SelectionToolbar({
         />
       )}
       {mode === 'scale' && (
-        <ScaleSlider scale={transform.scale} onChange={onScaleChange} onFinish={onScaleFinish} />
+        <>
+          <ScaleSlider
+            scale={transform.averageScale}
+            isUniform={Math.max(...transform.scale) - Math.min(...transform.scale) < 1e-6}
+            onChange={onScaleChange}
+            onFinish={onScaleFinish}
+          />
+          <AxisFields
+            label="各方向大小"
+            unit="%"
+            values={transform.scale.map((value) => value * 100) as Vector3Tuple}
+            digits={1}
+            range={PERCENT_RANGE}
+            onChange={(percents) =>
+              onAxisScaleChange(percents.map((value) => value / 100) as Vector3Tuple)
+            }
+          />
+        </>
       )}
       <div className="toolbar-row">
         <div className="selection-info">

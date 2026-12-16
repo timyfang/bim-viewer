@@ -1,8 +1,9 @@
 import { useRef } from 'react'
 
 interface ScaleSliderProps {
-  /** 目前是原始大小的幾倍。 */
+  /** 目前是原始大小的幾倍。三個方向不同時是平均值，調整時維持原本的比例。 */
   scale: number
+  isUniform: boolean
   /** 拖動過程中會連續觸發。 */
   onChange: (scale: number) => void
   onFinish: () => void
@@ -12,7 +13,7 @@ interface ScaleSliderProps {
  * 等比例縮放的拉桿，範圍是 0.1 到 10 倍。
  * 使用對數刻度，中間剛好是原始大小，放大和縮小的手感也相同。
  */
-export function ScaleSlider({ scale, onChange, onFinish }: ScaleSliderProps) {
+export function ScaleSlider({ scale, isUniform, onChange, onFinish }: ScaleSliderProps) {
   const percent = `${Math.round(scale * 100)}%`
   /** 正在用滑鼠或觸控拖動，不是用鍵盤調整。 */
   const draggingRef = useRef(false)
@@ -24,7 +25,7 @@ export function ScaleSlider({ scale, onChange, onFinish }: ScaleSliderProps) {
 
   return (
     <label className="scale-slider">
-      大小
+      {isUniform ? '大小' : '平均大小'}
       <input
         type="range"
         min={-1}

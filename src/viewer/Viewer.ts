@@ -32,7 +32,7 @@ import {
 } from '../glb/glbAsset'
 import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
-import { fromIfcAngles, fromIfcAxes, toIfcAngles, toIfcAxes } from './coordinates'
+import { fromIfcAngles, fromIfcAxes, swapScaleAxes, toIfcAngles, toIfcAxes } from './coordinates'
 import { getAverageScale, ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo, SceneObjectItem } from './sceneObject'
 import {
@@ -86,8 +86,9 @@ export interface SelectionTransform {
   position: Vector3Tuple
   /** 繞三個軸旋轉的角度，單位是度。 */
   rotation: Vector3Tuple
-  /** 是原始大小的幾倍。 */
-  scale: number
+  /** 三個方向各是原始大小的幾倍。方向跟著物件旋轉。 */
+  scale: Vector3Tuple
+  averageScale: number
 }
 
 export interface ViewerCallbacks {
@@ -381,6 +382,11 @@ export class Viewer {
     this.editSelection((object) => object.quaternion.fromArray(fromIfcAngles(angles)))
   }
 
+  /** 分別設定三個方向的倍率。 */
+  scaleSelectionTo(scale: Vector3Tuple) {
+    this.editSelection((object) => object.scale.fromArray(swapScaleAxes(scale)))
+  }
+
   /** 用拉桿縮放選取的物件。拖動期間連續呼叫，放開時呼叫 finishScaling()，整段算一個步驟。 */
   scaleSelection(scale: number) {
     this.editor.scaleTo(scale)
@@ -454,7 +460,8 @@ export class Viewer {
     this.callbacks.onTransformChange({
       position: toIfcAxes(object.position.toArray()),
       rotation: toIfcAngles(object.quaternion.toArray()),
-      scale: getAverageScale(object),
+      scale: swapScaleAxes(object.scale.toArray()),
+      averageScale: getAverageScale(object),
     })
   }
 

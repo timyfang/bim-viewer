@@ -13,6 +13,11 @@ export function fromIfcAxes([x, y, z]: Vector3Tuple): Vector3Tuple {
   return [x, z, -y]
 }
 
+/** 交換 Y 和 Z 的倍率。兩個方向的換算方式相同。 */
+export function swapScaleAxes([x, y, z]: Vector3Tuple): Vector3Tuple {
+  return [x, z, y]
+}
+
 /**
  * 把旋轉換算成繞 X、Y、Z 軸的角度，單位是度，依照 X、Y、Z 的順序旋轉。
  * 同一個方向有兩種寫法，取角度較小的，例如繞 Y 轉 100 度不會顯示成 180、80、180。

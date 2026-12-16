@@ -14,7 +14,7 @@ import type { SourceFile } from '../src/sourceFile'
 import type { TransformMode } from '../src/viewer/ObjectEditor'
 import type { SceneObjectItem } from '../src/viewer/sceneObject'
 import { readState } from '../src/viewer/sceneSnapshot'
-import { Viewer, type HistoryState } from '../src/viewer/Viewer'
+import { Viewer, type HistoryState, type SelectionTransform } from '../src/viewer/Viewer'
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -97,11 +97,14 @@ export function closeTestScenes() {
 export class TestScene {
   history: HistoryState = { canUndo: false, canRedo: false }
   objects: SceneObjectItem[] = []
+  transform!: SelectionTransform
   /** 介面上顯示的狀態，由通知更新。 */
   unsaved = false
   readonly viewer = new Viewer({ ...CONTAINER } as unknown as HTMLElement, {
     onSelectionChange() {},
-    onTransformChange() {},
+    onTransformChange: (transform) => {
+      this.transform = transform
+    },
     onHistoryChange: (history) => {
       this.history = history
     },

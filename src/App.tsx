@@ -51,7 +51,8 @@ export function App() {
   const [transform, setTransform] = useState<SelectionTransform>({
     position: [0, 0, 0],
     rotation: [0, 0, 0],
-    scale: 1,
+    scale: [1, 1, 1],
+    averageScale: 1,
   })
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
@@ -432,6 +433,7 @@ export function App() {
               onModeChange={handleModeChange}
               onPositionChange={(position) => viewerRef.current?.moveSelectionTo(position)}
               onRotationChange={(angles) => viewerRef.current?.rotateSelectionTo(angles)}
+              onAxisScaleChange={(scale) => viewerRef.current?.scaleSelectionTo(scale)}
               onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
               onScaleFinish={() => viewerRef.current?.finishScaling()}
               onDelete={() => viewerRef.current?.deleteSelection()}
