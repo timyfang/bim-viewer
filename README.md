@@ -117,13 +117,6 @@ Windows 請在命令提示字元（cmd）執行。內建的 PowerShell 5.1 不�
 
 ### 瀏覽器
 
-| 瀏覽器 | 狀況 |
-|---|---|
-| Chrome 156（Claude 桌面版內建瀏覽器） | 主要的測試環境。系統的選檔視窗和離開提醒視窗在這裡無法操作，改在一般的 Chrome 測試 |
-| 一般的 Chrome | 實測選擇位置儲存、直接覆寫（E8）和離開提醒（E10），都正常 |
-| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，16 個步驟都通過，console 沒有錯誤 |
-| Edge 90 | 沒有實測，找不到官方提供的版本。它和 Chrome 90 使用相同的 Chromium 核心 |
-
 - 沒有硬體加速時，地面的格線會缺一部分，其他顯示正常。新舊版本都一樣。
 - 建置目標只影響 `npm run build`。`npm run dev` 不會轉換語法，舊版瀏覽器請用 `npm run build` 加 `npm run preview`。
 - **web-ifc 固定在 0.0.77，不是最新版**。0.0.78 起的建置設定啟用了 WASM SIMD（Chrome 91+）和原生例外處理（Chrome 95+），不符合題目的 Chrome 90+ 要求。
