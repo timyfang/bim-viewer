@@ -88,6 +88,7 @@ export interface ViewerCallbacks {
   onTransformChange: (transform: SelectionTransform) => void
   onHistoryChange: (history: HistoryState) => void
   onObjectsChange: (objects: SceneObjectItem[]) => void
+  onUnsavedChange: (unsaved: boolean) => void
 }
 
 /**
@@ -243,6 +244,7 @@ export class Viewer {
   /** 記錄這個版本已經儲存。儲存期間如果又有變更，仍然會算是未儲存。 */
   markSaved(version: SceneVersion) {
     this.saved = version
+    this.reportUnsaved()
   }
 
   takeSnapshot(): SceneSnapshot {
@@ -415,6 +417,11 @@ export class Viewer {
 
   private readonly markChanged = () => {
     this.currentRevision = ++this.lastRevision
+    this.reportUnsaved()
+  }
+
+  private reportUnsaved() {
+    this.callbacks.onUnsavedChange(this.hasUnsavedChanges)
   }
 
   private getObjects(): Object3D[] {
@@ -463,6 +470,7 @@ export class Viewer {
     // 來回計算會留下極小的誤差，所以要還原成完全相同的數值。
     applyState(step.object, step.state)
     this.currentRevision = step.revision
+    this.reportUnsaved()
   }
 
   /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */
@@ -496,6 +504,7 @@ export class Viewer {
     step.revision = this.currentRevision
     this.currentRevision = revision
     to.push(step)
+    this.reportUnsaved()
     this.reportTransform()
     this.reportHistory()
     this.reportObjects()

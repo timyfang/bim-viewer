@@ -207,10 +207,29 @@ button:disabled {
   gap: 8px;
 }
 
-.save-notice {
+.save-notice,
+.unsaved-notice {
   flex: none;
   margin: 0 0 0 auto;
+}
+
+.save-notice {
   color: #1c6b3c;
+}
+
+.unsaved-notice {
+  color: #8a5300;
+}
+
+.unsaved-notice::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #d98100;
+  content: '';
+  vertical-align: 1px;
 }
 
 .model-info {

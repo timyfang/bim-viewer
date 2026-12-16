@@ -97,6 +97,8 @@ export function closeTestScenes() {
 export class TestScene {
   history: HistoryState = { canUndo: false, canRedo: false }
   objects: SceneObjectItem[] = []
+  /** 介面上顯示的狀態，由通知更新。 */
+  unsaved = false
   readonly viewer = new Viewer({ ...CONTAINER } as unknown as HTMLElement, {
     onSelectionChange() {},
     onTransformChange() {},
@@ -105,6 +107,9 @@ export class TestScene {
     },
     onObjectsChange: (objects) => {
       this.objects = objects
+    },
+    onUnsavedChange: (unsaved) => {
+      this.unsaved = unsaved
     },
   })
 

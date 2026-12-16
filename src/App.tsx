@@ -41,6 +41,7 @@ export function App() {
   const [loading, setLoading] = useState<LoadingState | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
@@ -362,11 +363,12 @@ export function App() {
             {model.fileName}，{model.elementCount} 個構件
           </p>
         )}
-        {(saving || savedMessage) && (
+        {(saving || (savedMessage && !unsaved)) && (
           <p className="save-notice" role="status">
             {saving ? '儲存中…' : savedMessage}
           </p>
         )}
+        {unsaved && !saving && <p className="unsaved-notice">有未儲存的變更</p>}
       </header>
       <div className="app-body">
         <ObjectPanel
@@ -384,6 +386,7 @@ export function App() {
             onTransformChange={setTransform}
             onHistoryChange={setHistory}
             onObjectsChange={setObjects}
+            onUnsavedChange={setUnsaved}
           />
           {objects.length === 0 && !loading && !dragging && (
             <div className="empty-start">

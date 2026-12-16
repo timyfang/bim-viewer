@@ -200,7 +200,7 @@ describe('步驟的順序', () => {
     assertSame(scene.selection, null)
   })
 
-  test('隨機操作 500 次，每一步都和另外記錄的狀態相同', () => {
+  test('隨機操作 500 次，每一步的內容和未儲存的標示都正確', () => {
     const scene = new TestScene()
     const { asset } = createTestAsset()
     const states = [scene.content]
@@ -249,6 +249,8 @@ describe('步驟的順序', () => {
       }
       assert.equal(scene.content, states[current], `第 ${i + 1} 次操作`)
       assert.deepEqual(scene.stepCount, { undo: current, redo: states.length - 1 - current })
+      if (random() < 0.1) scene.viewer.markSaved(scene.viewer.version)
+      assert.equal(scene.unsaved, scene.viewer.hasUnsavedChanges)
     }
     assert.ok(dropped > 0, '要超過步驟的上限')
 
@@ -353,6 +355,28 @@ describe('未儲存的提醒', () => {
     assert.equal(scene.viewer.hasUnsavedChanges, true)
     scene.viewer.undo()
     assert.equal(scene.viewer.hasUnsavedChanges, true)
+  })
+
+  test('介面上的標示隨著編輯、存檔、復原和開啟專案更新', () => {
+    const scene = new TestScene()
+    assert.equal(scene.unsaved, false, '剛載入的 IFC 不用提醒')
+    scene.select(scene.elements[0])
+    scene.viewer.moveSelectionTo([1, 0, 0])
+    assert.equal(scene.unsaved, true)
+    save(scene)
+    assert.equal(scene.unsaved, false)
+    scene.viewer.undo()
+    assert.equal(scene.unsaved, true)
+    scene.viewer.redo()
+    assert.equal(scene.unsaved, false)
+    scene.viewer.scaleSelection(2)
+    assert.equal(scene.unsaved, true, '拖曳途中就要更新')
+    scene.viewer.scaleSelection(1)
+    scene.viewer.finishScaling()
+    assert.equal(scene.unsaved, false)
+    scene.viewer.moveSelectionTo([2, 0, 0])
+    scene.viewer.restoreScene(scene.viewer.takeSnapshot(), createTestIfcModel())
+    assert.equal(scene.unsaved, false)
   })
 
   for (const [name, mode, axis] of [
