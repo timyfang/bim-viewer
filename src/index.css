@@ -241,6 +241,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+.view-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
 .empty-hint {
   position: absolute;
   bottom: 32px;

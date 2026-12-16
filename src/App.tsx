@@ -389,6 +389,15 @@ export function App() {
             onObjectsChange={setObjects}
             onUnsavedChange={setUnsaved}
           />
+          <div className="view-tools">
+            <button
+              type="button"
+              title="回到載入模型或開啟專案當時的視角"
+              onClick={() => viewerRef.current?.resetView()}
+            >
+              重設視角
+            </button>
+          </div>
           {objects.length === 0 && !loading && !dragging && (
             <div className="empty-start">
               <p>把 .ifc 檔案或專案檔拖放到這裡，或用上方的按鈕開啟</p>

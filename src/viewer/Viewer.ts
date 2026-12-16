@@ -39,6 +39,8 @@ import {
   applyState,
   isSameTransform,
   readState,
+  type CameraView,
+  type FittedView,
   type ObjectState,
   type RestorableScene,
   type SceneSnapshot,
@@ -50,6 +52,10 @@ const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
 const GRID_COLOR = 0xc9d0d8
 const GRID_CENTER_COLOR = 0x8a94a0
 const DEFAULT_FAR = 2000
+const EMPTY_SCENE_VIEW: CameraView = {
+  position: VIEW_DIRECTION.clone().multiplyScalar(19).toArray(),
+  target: [0, 0, 0],
+}
 /** 可以復原的步驟數量。 */
 const MAX_STEPS = 100
 /** 已經刪除、但還能復原的模型最多保留幾個。一棵棕櫚樹就要 30 幾 MB。 */
@@ -111,6 +117,8 @@ export class Viewer {
   private ifcSource: SourceFile | null = null
   private readonly glbObjects = new Group()
   private environment: WebGLRenderTarget | null = null
+  /** 重設視角時回到這裡，也就是載入模型或開啟專案當時的視角。 */
+  private homeView: CameraView | FittedView = EMPTY_SCENE_VIEW
   private frameId = 0
   /** 場景內容每改變一次就換成新的編號，復原時換回原本的。轉動視角不算。 */
   private currentRevision = 0
@@ -140,7 +148,6 @@ export class Viewer {
     this.axes.rotation.x = -Math.PI / 2
     this.scene.add(sky, sun, this.grid, this.axes, this.glbObjects)
 
-    this.camera.position.copy(VIEW_DIRECTION).multiplyScalar(19)
     this.controls = new OrbitControls(this.camera)
     this.controls.enableDamping = true
     // 朝游標位置縮放，不在模型中心的構件也能直接拉近看。
@@ -175,6 +182,7 @@ export class Viewer {
     // 要在 ObjectEditor 之後才接上畫布。按下控制桿時會先停用視角控制，它就不會追蹤這次拖曳。
     // 順序相反的話，拖曳中途取消時，剩下的移動會變成轉動視角。
     this.controls.connect(this.renderer.domElement)
+    this.resetView()
 
     this.resizeObserver = new ResizeObserver(this.resize)
     this.resizeObserver.observe(container)
@@ -201,7 +209,7 @@ export class Viewer {
 
     const bounds = new Box3().setFromObject(model)
     this.fitGrid(bounds)
-    this.fitCamera(bounds)
+    this.setHomeView({ bounds, direction: VIEW_DIRECTION })
     this.reportObjects()
     this.requestRender()
   }
@@ -221,7 +229,7 @@ export class Viewer {
     this.markChanged()
     this.reportObjects()
     if (!this.ifcModel && this.glbObjects.children.length === 1) {
-      this.fitCamera(new Box3().setFromObject(object))
+      this.setHomeView({ bounds: new Box3().setFromObject(object), direction: VIEW_DIRECTION })
     }
     this.editor.select(object)
   }
@@ -293,24 +301,18 @@ export class Viewer {
     }
     // 沒有 IFC 時，還是要依物件大小調整可視距離。
     if (!ifcModel && glbObjects.length > 0) {
-      this.fitCamera(new Box3().setFromObject(this.glbObjects))
+      this.fitCamera(new Box3().setFromObject(this.glbObjects), VIEW_DIRECTION)
     }
-    if ('bounds' in camera) {
-      this.fitCamera(camera.bounds, camera.direction)
-    } else {
-      if (camera.clip) {
-        ;[this.camera.near, this.camera.far] = camera.clip
-        this.camera.updateProjectionMatrix()
-      }
-      this.moveCamera(
-        new Vector3().fromArray(camera.position),
-        new Vector3().fromArray(camera.target),
-      )
-    }
+    this.setHomeView(camera)
     this.markChanged()
     this.markSaved(this.version)
     this.reportObjects()
     this.requestRender()
+  }
+
+  /** 回到載入模型或開啟專案當時的視角。 */
+  resetView() {
+    this.applyView(this.homeView)
   }
 
   /** 從清單選取物件。物件完全不在畫面裡時，會移動視角讓它出現。 */
@@ -604,8 +606,25 @@ export class Viewer {
     }
   }
 
+  private setHomeView(view: CameraView | FittedView) {
+    this.homeView = view
+    this.applyView(view)
+  }
+
+  private applyView(view: CameraView | FittedView) {
+    if ('bounds' in view) {
+      this.fitCamera(view.bounds, view.direction)
+      return
+    }
+    if (view.clip) {
+      ;[this.camera.near, this.camera.far] = view.clip
+      this.camera.updateProjectionMatrix()
+    }
+    this.moveCamera(new Vector3().fromArray(view.position), new Vector3().fromArray(view.target))
+  }
+
   /** 從 direction 的方向看過去，把相機放在剛好能看見整個範圍的距離。 */
-  private fitCamera(bounds: Box3, direction = VIEW_DIRECTION) {
+  private fitCamera(bounds: Box3, direction: Vector3) {
     const center = bounds.getCenter(new Vector3())
     const right = new Vector3().crossVectors(this.camera.up, direction).normalize()
     const up = new Vector3().crossVectors(direction, right)
