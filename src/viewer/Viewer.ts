@@ -255,7 +255,7 @@ export class Viewer {
             ...readState(element),
           })),
         },
-      glbObjects: this.glbObjects.children.map((object) => ({
+      glbObjects: this.getGlbObjects().map((object) => ({
         asset: (object.userData as GlbObjectInfo).asset,
         ...readState(object),
       })),
@@ -417,10 +417,13 @@ export class Viewer {
     this.currentRevision = ++this.lastRevision
   }
 
-  /** 場景裡的所有物件。復原刪除的物件會排在最後，所以依編號排序，清單的順序才不會變。 */
   private getObjects(): Object3D[] {
-    const glbObjects = [...this.glbObjects.children].sort((a, b) => a.id - b.id)
-    return [...glbObjects, ...(this.ifcModel?.children ?? [])]
+    return [...this.getGlbObjects(), ...(this.ifcModel?.children ?? [])]
+  }
+
+  /** 依加入的順序排列。復原刪除的物件時會放回最後面，所以要依編號排序，清單和存檔的順序才不會變。 */
+  private getGlbObjects(): Object3D[] {
+    return [...this.glbObjects.children].sort((a, b) => a.id - b.id)
   }
 
   private findObject(id: number): Object3D | undefined {

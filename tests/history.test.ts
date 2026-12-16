@@ -520,6 +520,21 @@ describe('GLB 的還原與資源', () => {
     assert.ok(isDisposed(0))
   })
 
+  test('刪除後復原，存檔的順序不變', () => {
+    const scene = new TestScene()
+    const { asset } = createTestAsset()
+    const [first] = [1, 2, 3].map(() => scene.addGlb(asset))
+    const { glbObjects } = scene.viewer.takeSnapshot()
+    const listed = scene.objects.map(({ id }) => id)
+    scene.viewer.deleteObject(first.id)
+    scene.viewer.undo()
+    assert.deepEqual(scene.objects.map(({ id }) => id), listed)
+    assert.deepEqual(
+      scene.viewer.takeSnapshot().glbObjects.map(({ position }) => position),
+      glbObjects.map(({ position }) => position),
+    )
+  })
+
   test('同一個模型還有其他物件在使用時，不會釋放', () => {
     const scene = new TestScene()
     const { asset, isDisposed } = createTestAsset()
