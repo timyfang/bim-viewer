@@ -8,6 +8,17 @@
 
 ![左側是物件清單，隱藏了一片屋頂，並選取一面牆，下方顯示它的座標，右上角標示有未儲存的變更](docs/images/screenshot.jpg)
 
+## 交件內容
+
+| 交件規範 | 位置 |
+|---|---|
+| 1. 可執行的專案原始碼 | 這個資料夾，壓縮檔已經包含測試用的 IFC 和 GLB |
+| 2. 啟動指令 | `npm install && npm run dev`，見[快速開始](#快速開始) |
+| 3. 功能實現狀況、已知限制、技術選擇理由 | 這份文件的[功能完成狀態](#功能完成狀態)、[已知限制](#已知限制)、[技術選擇理由](#技術選擇理由) |
+| 4. 開發專案描述 | [docs/PROJECT.md](docs/PROJECT.md) |
+| 5. 如何使用 AI 工具輔助開發 | [docs/AI-USAGE.md](docs/AI-USAGE.md) |
+| 6. 主要挑戰與解決方案 | [docs/CHALLENGES.md](docs/CHALLENGES.md) |
+
 ## 快速開始
 
 需要 Node.js 20.19 以上的 20.x，或 22.12 以上。
@@ -15,6 +26,8 @@
 ```bash
 npm install && npm run dev
 ```
+
+Windows 請在命令提示字元（cmd）執行。內建的 PowerShell 5.1 不支援 `&&`，要分成兩行執行。
 
 安裝時如果出現 `fsevents` 的 install-scripts 提示，可以忽略，不影響使用。
 
@@ -163,9 +176,6 @@ npm install && npm run dev
 
 ## 其他文件
 
-- [docs/PROJECT.md](docs/PROJECT.md)：專案描述、架構、資料流程、專案檔格式
-- [docs/AI-USAGE.md](docs/AI-USAGE.md)：如何使用 AI 輔助開發
-- [docs/CHALLENGES.md](docs/CHALLENGES.md)：主要挑戰與解法
 - [docs/SPEC.md](docs/SPEC.md)：驗收清單
 - [docs/PROGRESS.md](docs/PROGRESS.md)：開發紀錄
 - [docs/reviews/codex-review-1.md](docs/reviews/codex-review-1.md)、[codex-review-2.md](docs/reviews/codex-review-2.md)：兩次程式碼審查的驗證結果

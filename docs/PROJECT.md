@@ -42,7 +42,8 @@ flowchart TB
 | `src/App.tsx` | 介面，以及載入、儲存、開啟的流程 |
 | `src/sampleScene.ts` | 「載入範例模型」的檔案、擺放位置和視角 |
 | `src/ObjectPanel.tsx` | 左側的物件清單。只建立看得到的幾列，上萬個構件也不會變慢 |
-| `src/viewer/Viewer.ts` | 場景、相機、格線、繪製，加入和移除物件，上一步和下一步，場景的快照與還原 |
+| `src/SelectionToolbar.tsx` | 選取物件後的工具列，包含座標、角度和大小的輸入欄 |
+| `src/viewer/Viewer.ts` | 場景、相機、格線、繪製，加入和移除物件，上一步和下一步，重設視角，場景的快照與還原 |
 | `src/viewer/ObjectEditor.ts` | 點選、高亮、移動旋轉縮放的控制桿、拉桿縮放、鍵盤操作 |
 | `src/ifc/` | 在 Worker 裡解析 IFC，再建立 three.js 物件 |
 | `src/glb/` | 載入 GLB / glTF，檢查外部檔案，管理共用的幾何和貼圖 |
