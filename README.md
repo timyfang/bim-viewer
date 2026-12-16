@@ -103,7 +103,7 @@ npm install && npm run dev
 |---|---|
 | Chrome 156（Claude 桌面版內建瀏覽器） | 主要的測試環境。系統的選檔視窗和離開提醒視窗在這裡無法操作，改在一般的 Chrome 測試 |
 | 一般的 Chrome | 實測選擇位置儲存、直接覆寫（E8）和離開提醒（E10），都正常 |
-| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，14 個步驟都通過，console 沒有錯誤。Chromium 90 是在第 2 次審查修正之前測的 |
+| Chromium 90.0.4430、Chrome 159、Edge 159 | 用 `npm run test:browser` 走完整流程，14 個步驟都通過，console 沒有錯誤 |
 | Edge 90 | 沒有實測，找不到官方提供的版本。它和 Chrome 90 使用相同的 Chromium 核心 |
 
 - 沒有硬體加速時，地面的格線會缺一部分，其他顯示正常。新舊版本都一樣。
