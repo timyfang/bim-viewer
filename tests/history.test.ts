@@ -59,6 +59,28 @@ describe('每種操作都算一個步驟，可以復原和重做', () => {
     })
   })
 
+  test('還在用方向鍵調整拉桿時按下控制桿，兩段各算一個步驟', () => {
+    const scene = new TestScene()
+    const [wall, other] = scene.elements
+    scene.viewer.setHidden(other.id, true)
+    scene.select(wall, 'scale')
+    const { x, y } = scene.findHandle('Y')
+    const before = scene.content
+    scene.viewer.scaleSelection(1.5)
+    const between = scene.content
+    scene.pointer('pointerdown', { x, y }, 1)
+    // 按下控制桿時，拉桿會失去焦點。
+    scene.viewer.finishScaling()
+    scene.pointer('pointermove', { x, y: y - 40 }, 1)
+    scene.pointer('pointerup', { x, y: y - 40 }, 0)
+    assert.notEqual(scene.content, between)
+    scene.viewer.undo()
+    assert.equal(scene.content, between)
+    scene.viewer.undo()
+    assert.equal(scene.content, before)
+    assert.deepEqual(scene.stepCount, { undo: 1, redo: 2 })
+  })
+
   test('輸入座標', () => {
     const scene = new TestScene()
     scene.select(scene.elements[0])

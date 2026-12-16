@@ -66,6 +66,8 @@ export class ObjectEditor {
     this.transform.addEventListener('dragging-changed', ({ value }) => {
       orbit.enabled = !value
       if (value) {
+        // 可能還按著方向鍵調整拉桿。先結束那一步，它的起點才不會被這次拖曳蓋掉。
+        this.finishScaling()
         if (this.selected) options.onDragStart(this.selected)
       } else {
         this.dragPointerId = null
