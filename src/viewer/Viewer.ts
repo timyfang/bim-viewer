@@ -64,6 +64,8 @@ interface HistoryStep {
   revision: number
 }
 
+type TransformStep = HistoryStep & { state: ObjectState }
+
 export interface HistoryState {
   canUndo: boolean
   canRedo: boolean
@@ -113,7 +115,7 @@ export class Viewer {
   private readonly undoSteps: HistoryStep[] = []
   private readonly redoSteps: HistoryStep[] = []
   /** 正在拖控制桿或拉桿時，記錄拖曳前的狀態。 */
-  private dragStart: (HistoryStep & { state: ObjectState }) | null = null
+  private dragStart: TransformStep | null = null
 
   /** 瀏覽器無法使用 WebGL 時會拋出錯誤。 */
   constructor(
@@ -151,11 +153,7 @@ export class Viewer {
         this.reportTransform()
       },
       onDragStart: (object) => {
-        this.dragStart = {
-          object,
-          state: readState(object),
-          revision: this.currentRevision,
-        }
+        this.dragStart = this.startEdit(object)
       },
       onObjectChange: () => {
         this.markChanged()
@@ -164,8 +162,7 @@ export class Viewer {
       onDragEnd: () => {
         const step = this.dragStart
         this.dragStart = null
-        // 按了控制桿但沒有拖動，不算一個步驟。
-        if (step && !isSameTransform(step.state, readState(step.object))) this.record(step)
+        if (step) this.finishEdit(step)
       },
       onDeleteKey: () => this.deleteSelection(),
     })
@@ -369,11 +366,10 @@ export class Viewer {
   moveSelectionTo(position: Vector3Tuple) {
     const object = this.editor.selection
     if (!object || !this.editor.isReady) return
-    const before = readState(object)
+    const step = this.startEdit(object)
     object.position.fromArray(fromIfcAxes(position))
-    if (isSameTransform(before, readState(object))) return
-    this.record({ object, state: before, revision: this.currentRevision })
     this.markChanged()
+    this.finishEdit(step)
     this.reportTransform()
     this.requestRender()
   }
@@ -444,6 +440,22 @@ export class Viewer {
       position: toIfcAxes(object.position.toArray()),
       scale: getAverageScale(object),
     })
+  }
+
+  /** 改變物件的位置、旋轉或縮放之前呼叫，改完後交給 finishEdit()。 */
+  private startEdit(object: Object3D): TransformStep {
+    return { object, state: readState(object), revision: this.currentRevision }
+  }
+
+  private finishEdit(step: TransformStep) {
+    if (!isSameTransform(step.state, readState(step.object))) {
+      this.record(step)
+      return
+    }
+    // 沒有拖動，或是拖回原位，不算一個步驟。版本也換回原本的，才不會提醒儲存。
+    // 來回計算會留下極小的誤差，所以要還原成完全相同的數值。
+    applyState(step.object, step.state)
+    this.currentRevision = step.revision
   }
 
   /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */

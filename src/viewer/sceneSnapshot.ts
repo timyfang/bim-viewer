@@ -51,9 +51,12 @@ export function readState({ position, quaternion, scale, visible }: Object3D): O
   }
 }
 
+/** 只差在計算誤差也算相同。座標很大時誤差也會跟著變大，所以依數值的大小判斷。 */
 export function isSameTransform(a: Transform, b: Transform): boolean {
   return (['position', 'rotation', 'scale'] as const).every((key) =>
-    a[key].every((value, index) => value === b[key][index]),
+    a[key].every(
+      (value, index) => Math.abs(value - b[key][index]) <= 1e-9 * Math.max(1, Math.abs(value)),
+    ),
   )
 }
 

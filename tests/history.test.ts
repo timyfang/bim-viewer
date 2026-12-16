@@ -322,6 +322,61 @@ describe('未儲存的提醒', () => {
     assert.equal(scene.viewer.hasUnsavedChanges, true)
   })
 
+  for (const [name, mode, axis] of [
+    ['移動', 'translate', 'X'],
+    ['旋轉', 'rotate', 'Y'],
+    ['縮放', 'scale', 'Y'],
+  ] as const) {
+    test(`拖控制桿${name}，拖回原位才放開，不算步驟也不提醒`, () => {
+      const scene = new TestScene()
+      const [wall, other] = scene.elements
+      // 不是整數的數值，來回計算後會有極小的誤差。
+      wall.position.set(-3.1000001, 1.1, 0.3)
+      wall.rotation.y = 0.3
+      wall.scale.setScalar(1.1)
+      save(scene)
+      const { content } = scene
+      scene.select(wall, mode)
+      const { x, y } = scene.findHandle(axis)
+      scene.pointer('pointerdown', { x, y }, 1)
+      for (const d of [10, 30, 17, 0]) scene.pointer('pointermove', { x: x + d, y: y + d }, 1)
+      scene.pointer('pointerup', { x, y }, 0)
+      assert.equal(scene.content, content)
+      assert.deepEqual(scene.stepCount, { undo: 0, redo: 0 })
+      assert.equal(scene.viewer.hasUnsavedChanges, false)
+
+      scene.viewer.setHidden(other.id, true)
+      scene.viewer.undo()
+      assert.equal(scene.viewer.hasUnsavedChanges, false)
+    })
+  }
+
+  test('拉桿拖回原本的大小才放開，不算步驟也不提醒', () => {
+    const scene = new TestScene()
+    scene.select(scene.elements[0], 'scale')
+    for (const start of [1, 10 ** 0.18, 10 ** -0.37]) {
+      scene.viewer.scaleSelection(start)
+      scene.viewer.finishScaling()
+      save(scene)
+      const { content, stepCount } = scene
+      for (const value of [1.5, 3.3, 10, 0.7, start]) scene.viewer.scaleSelection(value)
+      scene.viewer.finishScaling()
+      assert.equal(scene.content, content)
+      assert.deepEqual(scene.stepCount, stepCount)
+      assert.equal(scene.viewer.hasUnsavedChanges, false)
+    }
+  })
+
+  test('拖曳途中存檔，拖回原位後仍然提醒', () => {
+    const scene = new TestScene()
+    scene.select(scene.elements[0], 'scale')
+    scene.viewer.scaleSelection(2)
+    save(scene)
+    scene.viewer.scaleSelection(1)
+    scene.viewer.finishScaling()
+    assert.equal(scene.viewer.hasUnsavedChanges, true)
+  })
+
   test('寫入檔案期間復原，存檔完成後仍然提醒', () => {
     const scene = new TestScene()
     scene.select(scene.elements[0])
