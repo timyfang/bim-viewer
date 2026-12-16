@@ -50,6 +50,10 @@ const VIEW_DIRECTION = new Vector3(12, 9, 12).normalize()
 const GRID_COLOR = 0xc9d0d8
 const GRID_CENTER_COLOR = 0x8a94a0
 const DEFAULT_FAR = 2000
+/** 可以復原的步驟數量。 */
+const MAX_STEPS = 100
+/** 已經刪除、但還能復原的模型最多保留幾個。一棵棕櫚樹就要 30 幾 MB。 */
+const MAX_DELETED_ASSETS = 10
 
 export interface SceneVersion {
   revision: number
@@ -462,6 +466,9 @@ export class Viewer {
   private record(step: HistoryStep) {
     this.undoSteps.push(step)
     this.discardSteps(this.redoSteps)
+    while (this.undoSteps.length > MAX_STEPS || this.countDeletedAssets() > MAX_DELETED_ASSETS) {
+      this.discardSteps(this.undoSteps, 1)
+    }
     this.reportHistory()
   }
 
@@ -505,9 +512,11 @@ export class Viewer {
     this.reportHistory()
   }
 
-  /** 清空步驟，並釋放只有這些步驟還在使用的物件。 */
-  private discardSteps(steps: HistoryStep[]) {
-    this.disposeGlbs(getDetachedObjects(steps.splice(0)))
+  /** 捨棄最早的 count 個步驟，並釋放只有這些步驟還在使用的物件。 */
+  private discardSteps(steps: HistoryStep[], count = steps.length) {
+    const discarded = getDetachedObjects(steps.splice(0, count))
+    const needed = getDetachedObjects([...this.undoSteps, ...this.redoSteps])
+    this.disposeGlbs(discarded.filter((object) => !needed.includes(object)))
   }
 
   private removeIfcModel() {
@@ -528,6 +537,10 @@ export class Viewer {
     for (const asset of getAssets(objects)) {
       if (!assetsInUse.includes(asset)) disposeGlbAsset(asset)
     }
+  }
+
+  private countDeletedAssets(): number {
+    return this.getGlbAssets().length - getAssets(this.glbObjects.children).length
   }
 
   /** 還在使用的模型，包含不在場景裡、但可以復原或重做的物件。 */

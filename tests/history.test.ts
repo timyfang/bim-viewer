@@ -205,6 +205,7 @@ describe('步驟的順序', () => {
     const { asset } = createTestAsset()
     const states = [scene.content]
     let current = 0
+    let dropped = 0
     let seed = 20261215
     const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
     const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]
@@ -238,12 +239,18 @@ describe('步驟的順序', () => {
         pick(Object.values(actions))()
         if (scene.content !== states[current]) {
           states.splice(++current, Infinity, scene.content)
+          // 只保留最近 100 步。
+          if (current > 100) {
+            states.shift()
+            current--
+            dropped++
+          }
         }
       }
       assert.equal(scene.content, states[current], `第 ${i + 1} 次操作`)
       assert.deepEqual(scene.stepCount, { undo: current, redo: states.length - 1 - current })
     }
-    assert.ok(states.length > 50)
+    assert.ok(dropped > 0, '要超過步驟的上限')
 
     while (current > 0) {
       scene.viewer.undo()
@@ -483,6 +490,34 @@ describe('GLB 的還原與資源', () => {
     scene.select(scene.elements[0])
     scene.viewer.moveSelectionTo([1, 0, 0])
     assert.ok(isDisposed(1))
+  })
+
+  test('反覆加入和刪除不同的模型，只保留最近刪除的幾個', () => {
+    const scene = new TestScene()
+    const assets = Array.from({ length: 200 }, (_, i) => createTestAsset(`${i}.glb`))
+    for (const { asset } of assets) scene.viewer.deleteObject(scene.addGlb(asset).id)
+    const kept = assets.filter(({ isDisposed }) => isDisposed(0))
+    assert.equal(scene.viewer['getGlbAssets']().length, kept.length)
+    assert.equal(kept.length, 10)
+    assert.ok(assets.slice(0, -10).every(({ isDisposed }) => isDisposed(1)), '其他的剛好釋放一次')
+    while (scene.history.canUndo) scene.viewer.undo()
+    scene.replaceIfc()
+    assert.ok(assets.every(({ isDisposed }) => isDisposed(1)))
+  })
+
+  test('捨棄的步驟裡的物件，後面的步驟還要用時不會釋放', () => {
+    const scene = new TestScene()
+    const { asset, isDisposed } = createTestAsset()
+    const tree = scene.addGlb(asset)
+    for (let i = 0; i < 150; i++) scene.viewer.moveSelectionTo([i + 1, 0, 0])
+    scene.viewer.deleteObject(tree.id)
+    const { content } = scene
+    assert.ok(isDisposed(0))
+    while (scene.history.canUndo) scene.viewer.undo()
+    assertSame(scene.glbObjects[0], tree)
+    while (scene.history.canRedo) scene.viewer.redo()
+    assert.equal(scene.content, content)
+    assert.ok(isDisposed(0))
   })
 
   test('同一個模型還有其他物件在使用時，不會釋放', () => {
