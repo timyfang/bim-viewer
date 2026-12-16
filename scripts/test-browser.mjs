@@ -95,11 +95,13 @@ async function waitFor(description, expression, seconds = 60) {
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 const getError = () => evaluate(`document.querySelector('.error-banner p')?.textContent ?? '沒有'`)
-const getPosition = () =>
+/** 移動時是座標，旋轉時是角度，縮放時是各方向的大小。 */
+const getAxisValues = () =>
   evaluate(`[...document.querySelectorAll('.axis-field input')].map((input) => input.value).join()`)
 const getSelection = () => evaluate(`document.querySelector('.selection-name')?.textContent ?? ''`)
 const countRows = () => evaluate(`document.querySelectorAll('.object-row').length`)
-const getScale = () => evaluate(`document.querySelector('.scale-value').textContent`)
+const getScale = () => evaluate(`document.querySelector('.scale-slider .number-field').value`)
+const isUnsaved = () => evaluate(`!!document.querySelector('.unsaved-notice')`)
 
 async function mouse(type, { x, y }, buttons) {
   // 按住移動時也要標明左鍵，否則瀏覽器會以為已經放開，游標離開拉桿後就拖不動。
@@ -147,6 +149,15 @@ async function press(key, code, modifiers = 0) {
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
   await wait(300)
+}
+
+/** 在欄位輸入數字，取代原本的內容。 */
+async function enterNumber(element, text) {
+  // 欄位已經有焦點時，再點一次不會全選。
+  await evaluate('document.activeElement.blur()')
+  await clickElement(element)
+  await send('Input.insertText', { text })
+  await press('Enter', 'Enter')
 }
 
 async function openPage() {
@@ -236,40 +247,67 @@ async function runAll() {
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '不明'
   })()`)
   console.log(`繪圖：${renderer}`)
-  await step('開啟頁面', openPage)
+  await step('開啟頁面，沒有東西時不能儲存', async () => {
+    await openPage()
+    assert.equal(await evaluate(`${button('儲存專案')}.disabled`), true)
+  })
   await step('載入範例模型', async () => {
     await clickElement(button('載入範例模型'))
     await waitFor('範例載入完成', `document.querySelectorAll('.object-row').length === 12`)
     await wait(1000)
+    assert.equal(await isUnsaved(), false)
+  })
+  await step('轉動和縮放視角，再重設視角', async () => {
+    // 只比對 3D 畫面，不包含按鈕。按過的按鈕，圓角的像素可能有極小的差異。
+    const clip = { x: 240, y: 110, width: 860, height: 658, scale: 1 }
+    const before = await screenshot(clip)
+    await drag({ x: 700, y: 180 }, 120, 40)
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: 600 })
+    await wait(1500)
+    assert.ok(!(await screenshot(clip)).equals(before), '視角要有改變')
+    await clickElement(button('重設視角'))
+    assert.ok((await screenshot(clip)).equals(before), '重設後要和載入時完全相同')
   })
   await step('在 3D 畫面點選左牆', async () => {
     await click(WALL)
     assert.equal(await getSelection(), 'house - outer wall - house left')
-    assert.equal(await getPosition(), '3.100,6.000,1.563')
+    assert.equal(await getAxisValues(), '3.100,6.000,1.563')
   })
   await step('拖控制桿移動，Ctrl+Z 復原，Ctrl+Y 重做', async () => {
     await drag(MOVE_HANDLE, 63, 22)
-    const moved = await getPosition()
+    const moved = await getAxisValues()
     assert.notEqual(moved, '3.100,6.000,1.563')
+    assert.equal(await isUnsaved(), true)
     await press('z', 'KeyZ', CTRL)
-    assert.equal(await getPosition(), '3.100,6.000,1.563')
+    assert.equal(await getAxisValues(), '3.100,6.000,1.563')
+    assert.equal(await isUnsaved(), false)
     await press('y', 'KeyY', CTRL)
-    assert.equal(await getPosition(), moved)
+    assert.equal(await getAxisValues(), moved)
   })
-  await step('拖控制桿旋轉', async () => {
+  await step('拖控制桿旋轉，再輸入角度', async () => {
     await clickElement(button('旋轉'))
     await drag(ROTATE_HANDLE, 50, 0)
+    const [x, y, z] = (await getAxisValues()).split(',').map(Number)
+    assert.ok(x === 0 && y === 0 && z !== 0, '只繞垂直的 Z 軸旋轉')
+    await enterNumber(`document.querySelectorAll('.axis-field input')[2]`, '30')
+    assert.equal(await getAxisValues(), '0.0,0.0,30.0')
   })
   await step('用拉桿縮放，途中按 Shift 仍然只算一個步驟', async () => {
     await clickElement(button('縮放'))
     const slider = await locate(`document.querySelector('.scale-slider input')`)
     await drag(slider, -28, 0, () => press('Shift', 'ShiftLeft'))
     const scaled = await getScale()
-    assert.notEqual(scaled, '100%')
+    assert.notEqual(scaled, '100.0')
     await press('z', 'KeyZ', CTRL)
-    assert.equal(await getScale(), '100%')
+    assert.equal(await getScale(), '100.0')
     await press('y', 'KeyY', CTRL)
     assert.equal(await getScale(), scaled)
+  })
+  await step('輸入大小，以及單一方向的大小', async () => {
+    await enterNumber(`document.querySelector('.scale-slider .number-field')`, '50')
+    assert.equal(await getAxisValues(), '50.0,50.0,50.0')
+    await enterNumber(`document.querySelectorAll('.axis-field input')[2]`, '80')
+    assert.equal(await getAxisValues(), '50.0,50.0,80.0')
   })
   await step('隱藏屋頂', async () => {
     await clickElement(`${row('house - roof - slab left')}.querySelector('.icon-button')`)
@@ -289,6 +327,7 @@ async function runAll() {
       }
     `)
     await saveTo(saved)
+    assert.equal(await isUnsaved(), false)
     assert.deepEqual(await countEdits(saved), { rotated: 1, scaled: 1, hidden: 1 })
     await clickElement(`${row('house - roof - slab right')}.querySelector('.icon-button')`)
     await saveTo(saved)
@@ -306,24 +345,22 @@ async function runAll() {
   })
   await step('刪除樹，再復原', async () => {
     await clickElement(`${row('BasePalmTree01')}.querySelector('.object-name')`)
-    assert.equal(await getPosition(), '2.200,11.200,-1.300')
+    assert.equal(await getAxisValues(), '2.200,11.200,-1.300')
     await press('Delete', 'Delete')
     assert.equal(await countRows(), 11)
     await press('z', 'KeyZ', CTRL)
     assert.equal(await countRows(), 12)
-    assert.equal(await getPosition(), '2.200,11.200,-1.300')
+    assert.equal(await getAxisValues(), '2.200,11.200,-1.300')
   })
   await step('輸入座標，用輸入法組字時按 Ctrl+Z 不會復原', async () => {
     const field = `document.querySelector('.axis-field input')`
-    await clickElement(field)
-    await send('Input.insertText', { text: '-3.5' })
-    await press('Enter', 'Enter')
-    assert.equal(await getPosition(), '-3.500,11.200,-1.300')
+    await enterNumber(field, '-3.5')
+    assert.equal(await getAxisValues(), '-3.500,11.200,-1.300')
     await evaluate(`${field}.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Process', code: 'KeyZ', ctrlKey: true, isComposing: true, bubbles: true, cancelable: true,
     }))`)
     await wait(300)
-    assert.equal(await getPosition(), '-3.500,11.200,-1.300')
+    assert.equal(await getAxisValues(), '-3.500,11.200,-1.300')
   })
   await step('用檔案加入 GLB', async () => {
     await chooseFile('.glb', join(SAMPLES, 'BasePalmTree01.glb'))
@@ -338,8 +375,8 @@ async function runAll() {
   })
 }
 
-async function screenshot() {
-  const { data } = await send('Page.captureScreenshot', { format: 'png' })
+async function screenshot(clip) {
+  const { data } = await send('Page.captureScreenshot', { format: 'png', clip })
   return Buffer.from(data, 'base64')
 }
 
