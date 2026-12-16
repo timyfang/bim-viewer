@@ -249,6 +249,53 @@ button:disabled {
   gap: 8px;
 }
 
+.view-tools button[aria-expanded='true'] {
+  border-color: #1d6fd8;
+  color: #1d6fd8;
+}
+
+.help-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1;
+  width: 340px;
+  max-height: calc(100vh - 120px);
+  padding: 14px 16px;
+  overflow-y: auto;
+  border: 1px solid #d5dae0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.help-panel h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.help-panel dl {
+  margin: 0 0 14px;
+}
+
+.help-panel > :last-child dl {
+  margin-bottom: 0;
+}
+
+.help-panel dl > div {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.help-panel dt {
+  flex: 0 0 5em;
+  color: #52606d;
+}
+
+.help-panel dd {
+  margin: 0;
+}
+
 .empty-hint {
   position: absolute;
   bottom: 32px;

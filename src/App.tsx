@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { HelpPanel } from './HelpPanel'
 import { createIfcModel } from './ifc/ifcModel'
 import { loadIfc } from './ifc/loadIfc'
 import type { IfcProgress } from './ifc/types'
@@ -44,6 +45,7 @@ export function App() {
   const [unsaved, setUnsaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
   const [objects, setObjects] = useState<SceneObjectItem[]>([])
   const [transform, setTransform] = useState<SelectionTransform>({ position: [0, 0, 0], scale: 1 })
@@ -397,6 +399,10 @@ export function App() {
             >
               重設視角
             </button>
+            <button type="button" aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)}>
+              操作說明
+            </button>
+            {showHelp && <HelpPanel />}
           </div>
           {objects.length === 0 && !loading && !dragging && (
             <div className="empty-start">
