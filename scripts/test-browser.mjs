@@ -99,9 +99,11 @@ const getPosition = () =>
   evaluate(`[...document.querySelectorAll('.axis-field input')].map((input) => input.value).join()`)
 const getSelection = () => evaluate(`document.querySelector('.selection-name')?.textContent ?? ''`)
 const countRows = () => evaluate(`document.querySelectorAll('.object-row').length`)
+const getScale = () => evaluate(`document.querySelector('.scale-value').textContent`)
 
 async function mouse(type, { x, y }, buttons) {
-  const button = type === 'mouseMoved' ? 'none' : 'left'
+  // 按住移動時也要標明左鍵，否則瀏覽器會以為已經放開，游標離開拉桿後就拖不動。
+  const button = type === 'mouseMoved' && buttons === 0 ? 'none' : 'left'
   await send('Input.dispatchMouseEvent', { type, x, y, button, buttons, clickCount: 1 })
 }
 
@@ -112,12 +114,14 @@ async function click(point) {
   await wait(300)
 }
 
-async function drag(from, dx, dy) {
+/** halfway 在拖到一半、還沒放開時執行。 */
+async function drag(from, dx, dy, halfway = async () => {}) {
   await mouse('mouseMoved', from, 0)
   await mouse('mousePressed', from, 1)
   for (const ratio of [0.25, 0.5, 0.75, 1]) {
     await mouse('mouseMoved', { x: from.x + dx * ratio, y: from.y + dy * ratio }, 1)
     await wait(30)
+    if (ratio === 0.5) await halfway()
   }
   await mouse('mouseReleased', { x: from.x + dx, y: from.y + dy }, 0)
   await wait(300)
@@ -138,7 +142,7 @@ const row = (name) =>
 const clickElement = async (element) => click(await locate(element))
 
 async function press(key, code, modifiers = 0) {
-  const keyCode = { Delete: 46, Enter: 13 }[key] ?? key.toUpperCase().charCodeAt(0)
+  const keyCode = { Delete: 46, Enter: 13, Shift: 16 }[key] ?? key.toUpperCase().charCodeAt(0)
   const event = { key, code, modifiers, windowsVirtualKeyCode: keyCode }
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
@@ -182,6 +186,30 @@ async function downloadProject() {
 
 const readManifest = async (path) =>
   JSON.parse(strFromU8(unzipSync(await readFile(path))['project.json']))
+
+/** 按 Ctrl+S，等到存檔完成，再把寫入的檔案複製到 path。 */
+async function saveTo(path) {
+  // 上一次的訊息會留在畫面上幾秒，要等它消失，才能確定看到的是這一次的結果。
+  await waitFor('上一次的訊息消失', `!document.querySelector('.save-notice')`)
+  await press('s', 'KeyS', CTRL)
+  await waitFor('存檔完成', `/已儲存/.test(document.querySelector('.save-notice')?.textContent)`)
+  const dataUrl = await evaluate(`window.handle.getFile().then((file) => new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.readAsDataURL(file)
+  }))`)
+  await writeFile(path, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'))
+}
+
+/** 專案檔裡旋轉過、縮放過和隱藏的構件各有幾個。 */
+async function countEdits(path) {
+  const { elements } = (await readManifest(path)).ifc
+  return {
+    rotated: elements.filter(({ rotation }) => Math.abs(rotation[3]) < 0.999).length,
+    scaled: elements.filter(({ scale }) => scale.some((value) => value !== 1)).length,
+    hidden: elements.filter(({ hidden }) => hidden).length,
+  }
+}
 
 async function step(name, run) {
   await run()
@@ -232,10 +260,16 @@ async function runAll() {
     await clickElement(button('旋轉'))
     await drag(ROTATE_HANDLE, 50, 0)
   })
-  await step('用拉桿縮放', async () => {
+  await step('用拉桿縮放，途中按 Shift 仍然只算一個步驟', async () => {
     await clickElement(button('縮放'))
-    await drag(await locate(`document.querySelector('.scale-slider input')`), -28, 0)
-    assert.notEqual(await evaluate(`document.querySelector('.scale-value').textContent`), '100%')
+    const slider = await locate(`document.querySelector('.scale-slider input')`)
+    await drag(slider, -28, 0, () => press('Shift', 'ShiftLeft'))
+    const scaled = await getScale()
+    assert.notEqual(scaled, '100%')
+    await press('z', 'KeyZ', CTRL)
+    assert.equal(await getScale(), '100%')
+    await press('y', 'KeyY', CTRL)
+    assert.equal(await getScale(), scaled)
   })
   await step('隱藏屋頂', async () => {
     await clickElement(`${row('house - roof - slab left')}.querySelector('.icon-button')`)
@@ -244,7 +278,7 @@ async function runAll() {
   await writeFile(`${folder}/edited.png`, await screenshot())
 
   const saved = join(folder, 'saved.zip')
-  await step('Ctrl+S 直接寫入檔案，第二次不再詢問位置', async () => {
+  await step('Ctrl+S 直接寫入檔案，修改後再存不再詢問位置', async () => {
     // 無法操作系統的選檔視窗，改用瀏覽器內部的檔案，寫入的方式相同。
     await evaluate(`
       window.asked = 0
@@ -254,23 +288,18 @@ async function runAll() {
         return (window.handle = await folder.getFileHandle('project.zip', { create: true }))
       }
     `)
-    for (let i = 0; i < 2; i++) {
-      await press('s', 'KeyS', CTRL)
-      await waitFor('存檔完成', `/已儲存/.test(document.querySelector('.save-notice')?.textContent)`)
-    }
+    await saveTo(saved)
+    assert.deepEqual(await countEdits(saved), { rotated: 1, scaled: 1, hidden: 1 })
+    await clickElement(`${row('house - roof - slab right')}.querySelector('.icon-button')`)
+    await saveTo(saved)
+    assert.deepEqual(await countEdits(saved), { rotated: 1, scaled: 1, hidden: 2 })
     assert.equal(await evaluate('window.asked'), 1)
-    const dataUrl = await evaluate(`window.handle.getFile().then((file) => new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result)
-      reader.readAsDataURL(file)
-    }))`)
-    await writeFile(saved, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'))
   })
   await step('重新整理後開啟專案，隱藏的屋頂維持隱藏', async () => {
     await openProject(saved)
-    assert.equal(await evaluate(`document.querySelectorAll('.object-name:disabled').length`), 1)
+    assert.equal(await evaluate(`document.querySelectorAll('.object-name:disabled').length`), 2)
   })
-  await step('不支援直接寫入時改為下載，內容和第一次存檔完全相同', async () => {
+  await step('不支援直接寫入時改為下載，內容和直接寫入的完全相同', async () => {
     const downloaded = await downloadProject()
     assert.deepEqual(await readManifest(downloaded), await readManifest(saved))
     await openProject(downloaded)
@@ -284,10 +313,16 @@ async function runAll() {
     assert.equal(await countRows(), 12)
     assert.equal(await getPosition(), '2.200,11.200,-1.300')
   })
-  await step('輸入座標', async () => {
-    await clickElement(`document.querySelector('.axis-field input')`)
+  await step('輸入座標，用輸入法組字時按 Ctrl+Z 不會復原', async () => {
+    const field = `document.querySelector('.axis-field input')`
+    await clickElement(field)
     await send('Input.insertText', { text: '-3.5' })
     await press('Enter', 'Enter')
+    assert.equal(await getPosition(), '-3.500,11.200,-1.300')
+    await evaluate(`${field}.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Process', code: 'KeyZ', ctrlKey: true, isComposing: true, bubbles: true, cancelable: true,
+    }))`)
+    await wait(300)
     assert.equal(await getPosition(), '-3.500,11.200,-1.300')
   })
   await step('用檔案加入 GLB', async () => {
