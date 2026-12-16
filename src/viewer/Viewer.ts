@@ -628,6 +628,8 @@ export class Viewer {
   }
 
   private moveCamera(position: Vector3, target: Vector3) {
+    // 物件的座標大到平方會溢位時，保持原本的視角。否則畫面會消失，存下的專案檔也打不開。
+    if (!Number.isFinite(position.lengthSq() + target.lengthSq())) return
     // 關掉阻尼再 update() 會清掉還沒跑完的轉動，否則它會繼續帶動新的視角。
     this.controls.enableDamping = false
     this.controls.update()

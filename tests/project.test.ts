@@ -30,4 +30,21 @@ describe('專案檔', () => {
     )
     assert.deepEqual(scene.viewer.takeSnapshot().camera, camera)
   })
+
+  test('物件移到極遠的地方後，存檔的相機仍然是有效的數值', () => {
+    const scene = new TestScene()
+    const [wall] = scene.elements
+    for (const x of [1e200, 1e308]) {
+      scene.select(wall)
+      scene.viewer.moveSelectionTo([x, 0, 0])
+      scene.viewer.selectObject(wall.id)
+      const { camera } = scene.viewer.takeSnapshot()
+      assert.ok([...camera.position, ...camera.target].every(Number.isFinite), String(x))
+      // 復原後可以從清單找回物件。
+      scene.viewer.undo()
+      scene.viewer.selectObject(wall.id)
+      const { x: pixelX, y: pixelY } = scene.toPixel(wall.position)
+      assert.ok(pixelX > 0 && pixelX < 800 && pixelY > 0 && pixelY < 600)
+    }
+  })
 })

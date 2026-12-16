@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { isCtrlShortcut } from './useCtrlShortcut'
+import { parseCoordinate } from './viewer/coordinates'
 import type { Vector3Tuple } from './viewer/sceneSnapshot'
 
 const AXES = ['X', 'Y', 'Z'] as const
@@ -60,7 +61,7 @@ function AxisField({ axis, value, onCommit }: AxisFieldProps) {
     setDraft(null)
     // 畫面上只顯示到公釐，沒有改過就不套用，否則會捨去後面的位數。
     if (draft === null || draft === text) return
-    const number = parseNumber(draft)
+    const number = parseCoordinate(draft)
     if (number !== null) onCommit(number)
   }
 
@@ -98,11 +99,4 @@ function AxisField({ axis, value, onCommit }: AxisFieldProps) {
 function formatMeters(value: number): string {
   // 加 0 是為了把負零變成零，否則會顯示 -0.000。
   return (Math.round(value * 1000) / 1000 + 0).toFixed(3)
-}
-
-/** 不是數字時回傳 null。中文輸入法的全形數字也可以使用。 */
-function parseNumber(text: string): number | null {
-  const normalized = text.normalize('NFKC').trim()
-  const value = Number(normalized)
-  return normalized !== '' && Number.isFinite(value) ? value : null
 }
