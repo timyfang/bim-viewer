@@ -468,16 +468,10 @@ button:disabled {
   gap: 12px;
 }
 
-.scale-slider input {
+.scale-slider input[type='range'] {
   flex: 1;
   min-width: 0;
   margin: 0;
-}
-
-.scale-value {
-  width: 6ch;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .selection-info {

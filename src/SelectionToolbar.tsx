@@ -70,6 +70,7 @@ export function SelectionToolbar({
           <ScaleSlider
             scale={transform.averageScale}
             isUniform={Math.max(...transform.scale) - Math.min(...transform.scale) < 1e-6}
+            percentRange={PERCENT_RANGE}
             onChange={onScaleChange}
             onFinish={onScaleFinish}
           />
