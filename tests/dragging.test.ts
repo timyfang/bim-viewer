@@ -65,6 +65,53 @@ describe('拖控制桿', () => {
     assert.equal(scene.stepCount.undo, 1)
   })
 
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    test(`用手指拖曳時，另一根手指的 ${type} 不會結束拖曳`, () => {
+      const scene = new TestScene()
+      scene.select(scene.elements[0])
+      const before = scene.content
+      const { x, y } = scene.findHandle('X')
+      scene.pointer('pointerdown', { x, y }, 1, 5, 'touch')
+      scene.pointer('pointermove', { x: x + 15, y }, 1, 5, 'touch')
+      const after15 = scene.content
+      scene.pointer('pointerdown', { x: 20, y: 20 }, 1, 6, 'touch')
+      scene.pointer(type, { x: 20, y: 20 }, 0, 6, 'touch')
+      assert.ok(scene.isDragging)
+      scene.pointer('pointermove', { x: x + 45, y }, 1, 5, 'touch')
+      assert.notEqual(scene.content, after15)
+      scene.pointer(type, { x: x + 45, y }, 0, 5, 'touch')
+      assert.equal(scene.isDragging, false)
+      assert.equal(scene.stepCount.undo, 1)
+      scene.viewer.undo()
+      assert.equal(scene.content, before)
+    })
+  }
+
+  test('轉動視角的手指在拖曳控制桿期間放開，之後單指仍然是轉動', () => {
+    const scene = new TestScene()
+    scene.select(scene.elements[0])
+    const { x, y } = scene.findHandle('X')
+    scene.pointer('pointerdown', { x: 20, y: 20 }, 1, 6, 'touch')
+    scene.pointer('pointerdown', { x, y }, 1, 5, 'touch')
+    assert.ok(scene.isDragging)
+    scene.pointer('pointerup', { x: 20, y: 20 }, 0, 6, 'touch')
+    scene.pointer('pointerup', { x, y }, 0, 5, 'touch')
+
+    const { controls, camera } = scene.viewer as unknown as {
+      controls: { getDistance: () => number; target: { toArray: () => number[] } }
+      camera: { position: { toArray: () => number[] } }
+    }
+    const distance = controls.getDistance()
+    const target = String(controls.target.toArray())
+    const position = String(camera.position.toArray())
+    scene.pointer('pointerdown', { x: 20, y: 20 }, 1, 7, 'touch')
+    scene.pointer('pointermove', { x: 80, y: 20 }, 1, 7, 'touch')
+    scene.pointer('pointerup', { x: 80, y: 20 }, 0, 7, 'touch')
+    assert.notEqual(String(camera.position.toArray()), position)
+    assert.equal(String(controls.target.toArray()), target)
+    assert.ok(Math.abs(controls.getDistance() - distance) < 1e-9)
+  })
+
   test('按空白處仍然可以轉動視角，而且不算步驟', () => {
     const scene = new TestScene()
     const camera = scene.viewer.camera.position.toArray()

@@ -18,6 +18,13 @@ const CLICK_TOLERANCE = 5
 const MIN_SCALE = 0.01
 /** 從控制桿正中心開始拖曳時，除以接近零的距離，比例會暴增到 10 的 13 次方。 */
 const MAX_SCALE = 100
+const POINTER_EVENTS = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'lostpointercapture',
+] as const
 
 interface ObjectEditorOptions {
   scene: Scene
@@ -56,9 +63,9 @@ export class ObjectEditor {
     this.options = options
     const { scene, camera, canvas, orbit, requestRender } = options
 
-    // 這兩個要在 TransformControls 之前註冊，比它先處理。
+    // 這些要在 TransformControls 之前註冊，比它先處理。
+    for (const type of POINTER_EVENTS) canvas.addEventListener(type, this.ignoreOtherPointers, true)
     canvas.addEventListener('pointerdown', this.alignDragPlane, true)
-    canvas.addEventListener('pointermove', this.ignoreOtherPointers, true)
     this.transform = new TransformControls(camera, canvas)
     // 依照 BIM 的習慣，紅、綠、藍是 X、Y、Z，藍色朝上。three.js 朝上的是 Y 軸。
     this.transform.setColors(0xff0000, 0x0000ff, 0x00ff00, 0xffff00)
@@ -84,8 +91,8 @@ export class ObjectEditor {
     canvas.addEventListener('pointerdown', this.handlePointerDown)
     canvas.addEventListener('pointermove', this.handlePointerMove)
     canvas.addEventListener('pointerup', this.handlePointerUp)
-    canvas.addEventListener('pointercancel', this.cancelDrag)
-    canvas.addEventListener('lostpointercapture', this.cancelDrag)
+    canvas.addEventListener('pointercancel', this.handlePointerLost)
+    canvas.addEventListener('lostpointercapture', this.handlePointerLost)
     window.addEventListener('keydown', this.handleKeyDown)
   }
 
@@ -161,13 +168,13 @@ export class ObjectEditor {
   dispose() {
     this.select(null)
     const { canvas, scene } = this.options
+    for (const type of POINTER_EVENTS) canvas.removeEventListener(type, this.ignoreOtherPointers, true)
     canvas.removeEventListener('pointerdown', this.alignDragPlane, true)
-    canvas.removeEventListener('pointermove', this.ignoreOtherPointers, true)
     canvas.removeEventListener('pointerdown', this.handlePointerDown)
     canvas.removeEventListener('pointermove', this.handlePointerMove)
     canvas.removeEventListener('pointerup', this.handlePointerUp)
-    canvas.removeEventListener('pointercancel', this.cancelDrag)
-    canvas.removeEventListener('lostpointercapture', this.cancelDrag)
+    canvas.removeEventListener('pointercancel', this.handlePointerLost)
+    canvas.removeEventListener('lostpointercapture', this.handlePointerLost)
     window.removeEventListener('keydown', this.handleKeyDown)
     scene.remove(this.transform.getHelper())
     this.transform.dispose()
@@ -184,11 +191,16 @@ export class ObjectEditor {
     this.transform.getHelper().updateMatrixWorld()
   }
 
-  /** 拖控制桿時只跟隨開始拖曳的指標。例如用手指拖的時候，滑鼠移動不能打斷它。 */
+  /**
+   * 拖控制桿時只跟隨開始拖曳的指標。例如用手指拖的時候，另一根手指放開或滑鼠移動都不能打斷它。
+   * 事件本身不擋下，因為另一根手指可能正在轉動視角，OrbitControls 要知道它放開了。
+   */
   private readonly ignoreOtherPointers = (event: PointerEvent) => {
-    if (this.transform.dragging && event.pointerId !== this.dragPointerId) {
-      event.stopImmediatePropagation()
-    }
+    this.transform.enabled = !this.isOtherPointer(event)
+  }
+
+  private isOtherPointer({ pointerId }: PointerEvent): boolean {
+    return this.transform.dragging && pointerId !== this.dragPointerId
   }
 
   private readonly handlePointerDown = (event: PointerEvent) => {
@@ -200,7 +212,7 @@ export class ObjectEditor {
 
   private readonly handlePointerMove = (event: PointerEvent) => {
     // 在視窗外放開按鍵時，可能收不到 pointerup。
-    if (event.buttons === 0) this.cancelDrag()
+    if (event.buttons === 0) this.handlePointerLost(event)
     if (!this.pressedAt) return
     const distance = this.pressedAt.distanceTo(new Vector2(event.clientX, event.clientY))
     if (distance > CLICK_TOLERANCE) this.pressedAt = null
@@ -216,7 +228,11 @@ export class ObjectEditor {
    * 系統中斷指標操作時不會有 pointerup，TransformControls 也沒有處理這種情況。
    * 不結束拖曳的話，視角會一直鎖住，物件也會繼續跟著游標移動。
    */
-  private readonly cancelDrag = () => {
+  private readonly handlePointerLost = (event: PointerEvent) => {
+    if (!this.isOtherPointer(event)) this.cancelDrag()
+  }
+
+  private cancelDrag() {
     this.pressedAt = null
     if (this.transform.dragging) this.transform.pointerUp(null)
   }
