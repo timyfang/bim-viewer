@@ -81,6 +81,32 @@ describe('每種操作都算一個步驟，可以復原和重做', () => {
     assert.deepEqual(scene.stepCount, { undo: 1, redo: 2 })
   })
 
+  test('用鍵盤調整拉桿時，滑鼠經過 3D 畫面不會拆成兩個步驟', () => {
+    const scene = new TestScene()
+    scene.select(scene.elements[0], 'scale')
+    assertOneStep(scene, () => {
+      scene.viewer.scaleSelection(1.2)
+      scene.pointer('pointermove', { x: 20, y: 20 }, 0)
+      scene.viewer.scaleSelection(1.5)
+      scene.viewer.finishScaling()
+    })
+  })
+
+  test('拉桿還沒放開就換操作方式或換物件，會結束那一步', () => {
+    const scene = new TestScene()
+    const [wall, other] = scene.elements
+    for (const interrupt of [
+      () => scene.viewer.setTransformMode('translate'),
+      () => scene.viewer['editor'].select(other),
+    ]) {
+      scene.select(wall, 'scale')
+      assertOneStep(scene, () => {
+        scene.viewer.scaleSelection(wall.scale.x * 1.2)
+        interrupt()
+      })
+    }
+  })
+
   test('輸入座標', () => {
     const scene = new TestScene()
     scene.select(scene.elements[0])

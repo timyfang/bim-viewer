@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+
 interface ScaleSliderProps {
   /** 目前是原始大小的幾倍。 */
   scale: number
@@ -12,6 +14,14 @@ interface ScaleSliderProps {
  */
 export function ScaleSlider({ scale, onChange, onFinish }: ScaleSliderProps) {
   const percent = `${Math.round(scale * 100)}%`
+  /** 正在用滑鼠或觸控拖動，不是用鍵盤調整。 */
+  const draggingRef = useRef(false)
+
+  function finish() {
+    draggingRef.current = false
+    onFinish()
+  }
+
   return (
     <label className="scale-slider">
       大小
@@ -25,9 +35,18 @@ export function ScaleSlider({ scale, onChange, onFinish }: ScaleSliderProps) {
         value={Number(Math.log10(scale).toFixed(2))}
         aria-valuetext={percent}
         onChange={(event) => onChange(10 ** event.target.valueAsNumber)}
-        onPointerUp={onFinish}
-        onKeyUp={onFinish}
-        onBlur={onFinish}
+        onPointerDown={() => {
+          draggingRef.current = true
+        }}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        // 開啟右鍵選單後，可能收不到放開的事件。
+        onContextMenu={finish}
+        // 拖動途中按到其他按鍵，不能算是放開拉桿。
+        onKeyUp={() => {
+          if (!draggingRef.current) onFinish()
+        }}
+        onBlur={finish}
       />
       <span className="scale-value">{percent}</span>
     </label>

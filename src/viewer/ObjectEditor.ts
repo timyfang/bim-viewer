@@ -108,6 +108,8 @@ export class ObjectEditor {
   }
 
   setMode(mode: TransformMode) {
+    // 拉桿只在縮放時顯示，換成其他操作方式後就收不到放開的事件。
+    this.finishScaling()
     this.transform.setMode(mode)
   }
 
@@ -142,6 +144,7 @@ export class ObjectEditor {
     if (object === this.selected) return
     // 觸控時可以一邊拖一邊按按鈕，換物件前要先結束拖曳。
     this.cancelDrag()
+    this.finishScaling()
     this.removeHighlight?.()
     this.selected = object
     if (object) {
@@ -216,7 +219,6 @@ export class ObjectEditor {
   private readonly cancelDrag = () => {
     this.pressedAt = null
     if (this.transform.dragging) this.transform.pointerUp(null)
-    this.finishScaling()
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent) => {
