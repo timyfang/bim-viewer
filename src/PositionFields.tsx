@@ -66,15 +66,16 @@ function AxisField({ axis, value, onCommit }: AxisFieldProps) {
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     const { key, nativeEvent, currentTarget } = event
-    // 用輸入法選字時，Enter 和 Esc 是給輸入法的。
-    if (nativeEvent.isComposing) return
+    const { isComposing } = nativeEvent
+    // 輸入途中的 Ctrl+Z 只復原文字，不影響場景。用輸入法組字時也一樣。
     const isUndoOrRedo = isCtrlShortcut(nativeEvent, 'z') || isCtrlShortcut(nativeEvent, 'y')
+    if (isUndoOrRedo && (isComposing || draft !== null)) event.stopPropagation()
+    // 組字時，Enter 和 Esc 是給輸入法的。
+    if (isComposing) return
     // 存檔前先套用，檔案才會包含剛輸入的數值。
     if (key === 'Enter' || isCtrlShortcut(nativeEvent, 's')) commit()
     else if (key === 'Escape' && draft !== null) setDraft(null)
     else if (key === 'Escape') currentTarget.blur()
-    // 輸入途中的 Ctrl+Z 只復原文字，不影響場景。
-    else if (isUndoOrRedo && draft !== null) event.stopPropagation()
   }
 
   return (
