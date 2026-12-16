@@ -325,7 +325,8 @@ export function App() {
           </button>
           <button
             type="button"
-            disabled={busy}
+            // 刪光物件後，空的場景還是可以存回原本的檔案。
+            disabled={busy || (objects.length === 0 && !unsaved)}
             title="Ctrl+S 或 Cmd+S"
             onClick={() => void saveProject()}
           >
