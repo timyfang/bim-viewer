@@ -423,7 +423,7 @@ button:disabled {
   gap: 20px;
 }
 
-.position-fields {
+.axis-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -450,7 +450,7 @@ button:disabled {
   color: #1d4ed8;
 }
 
-.axis-field input {
+.number-field {
   width: 84px;
   padding: 4px 6px;
   border: 1px solid #b8c1cc;

@@ -48,7 +48,11 @@ export function App() {
   const [showHelp, setShowHelp] = useState(false)
   const [selection, setSelection] = useState<SceneObjectInfo | null>(null)
   const [objects, setObjects] = useState<SceneObjectItem[]>([])
-  const [transform, setTransform] = useState<SelectionTransform>({ position: [0, 0, 0], scale: 1 })
+  const [transform, setTransform] = useState<SelectionTransform>({
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: 1,
+  })
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
   const [mode, setMode] = useState<TransformMode>('translate')
   const [question, setQuestion] = useState<{
@@ -427,6 +431,7 @@ export function App() {
               transform={transform}
               onModeChange={handleModeChange}
               onPositionChange={(position) => viewerRef.current?.moveSelectionTo(position)}
+              onRotationChange={(angles) => viewerRef.current?.rotateSelectionTo(angles)}
               onScaleChange={(value) => viewerRef.current?.scaleSelection(value)}
               onScaleFinish={() => viewerRef.current?.finishScaling()}
               onDelete={() => viewerRef.current?.deleteSelection()}

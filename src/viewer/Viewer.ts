@@ -32,7 +32,7 @@ import {
 } from '../glb/glbAsset'
 import { disposeIfcModel, type IfcElementInfo } from '../ifc/ifcModel'
 import type { SourceFile } from '../sourceFile'
-import { fromIfcAxes, toIfcAxes } from './coordinates'
+import { fromIfcAngles, fromIfcAxes, toIfcAngles, toIfcAxes } from './coordinates'
 import { getAverageScale, ObjectEditor, type TransformMode } from './ObjectEditor'
 import type { SceneObjectInfo, SceneObjectItem } from './sceneObject'
 import {
@@ -81,10 +81,11 @@ export interface HistoryState {
   canRedo: boolean
 }
 
-/** 選取的物件目前的位置和大小，顯示在工具列。 */
+/** 選取的物件目前的變換，顯示在工具列。使用 IFC 座標系，Z 軸朝上。 */
 export interface SelectionTransform {
-  /** IFC 座標系，Z 軸朝上。 */
   position: Vector3Tuple
+  /** 繞三個軸旋轉的角度，單位是度。 */
+  rotation: Vector3Tuple
   /** 是原始大小的幾倍。 */
   scale: number
 }
@@ -372,14 +373,12 @@ export class Viewer {
 
   /** 把選取的物件移到指定的位置，使用 IFC 座標系。 */
   moveSelectionTo(position: Vector3Tuple) {
-    const object = this.editor.selection
-    if (!object || !this.editor.isReady) return
-    const step = this.startEdit(object)
-    object.position.fromArray(fromIfcAxes(position))
-    this.markChanged()
-    this.finishEdit(step)
-    this.reportTransform()
-    this.requestRender()
+    this.editSelection((object) => object.position.fromArray(fromIfcAxes(position)))
+  }
+
+  /** 把選取的物件轉到指定的角度，使用 IFC 座標系，單位是度。 */
+  rotateSelectionTo(angles: Vector3Tuple) {
+    this.editSelection((object) => object.quaternion.fromArray(fromIfcAngles(angles)))
   }
 
   /** 用拉桿縮放選取的物件。拖動期間連續呼叫，放開時呼叫 finishScaling()，整段算一個步驟。 */
@@ -454,6 +453,7 @@ export class Viewer {
     if (!object) return
     this.callbacks.onTransformChange({
       position: toIfcAxes(object.position.toArray()),
+      rotation: toIfcAngles(object.quaternion.toArray()),
       scale: getAverageScale(object),
     })
   }
@@ -473,6 +473,18 @@ export class Viewer {
     applyState(step.object, step.state)
     this.currentRevision = step.revision
     this.reportUnsaved()
+  }
+
+  /** 一次完成的編輯，算一個步驟。 */
+  private editSelection(change: (object: Object3D) => void) {
+    const object = this.editor.selection
+    if (!object || !this.editor.isReady) return
+    const step = this.startEdit(object)
+    change(object)
+    this.markChanged()
+    this.finishEdit(step)
+    this.reportTransform()
+    this.requestRender()
   }
 
   /** 記錄一個新的步驟。之前復原的步驟接不上新的內容，不能再重做。 */

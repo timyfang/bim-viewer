@@ -1,7 +1,5 @@
-import type { Vector3Tuple } from './sceneSnapshot'
-
-/** 公尺。大地座標通常是幾百萬，超過這個範圍應該是打錯了。 */
-const MAX_COORDINATE = 10_000_000
+import { Euler, MathUtils, Quaternion } from 'three'
+import type { QuaternionTuple, Vector3Tuple } from './sceneSnapshot'
 
 /**
  * 介面使用 IFC 的座標系，Z 軸朝上，X 和 Y 是水平方向。
@@ -15,9 +13,25 @@ export function fromIfcAxes([x, y, z]: Vector3Tuple): Vector3Tuple {
   return [x, z, -y]
 }
 
-/** 讀取使用者輸入的座標。不是數字或超出範圍時回傳 null。中文輸入法的全形數字也可以使用。 */
-export function parseCoordinate(text: string): number | null {
-  const normalized = text.normalize('NFKC').trim()
-  const value = Number(normalized)
-  return normalized !== '' && Math.abs(value) <= MAX_COORDINATE ? value : null
+/**
+ * 把旋轉換算成繞 X、Y、Z 軸的角度，單位是度，依照 X、Y、Z 的順序旋轉。
+ * 同一個方向有兩種寫法，取角度較小的，例如繞 Y 轉 100 度不會顯示成 180、80、180。
+ */
+export function toIfcAngles([x, y, z, w]: QuaternionTuple): Vector3Tuple {
+  const euler = new Euler().setFromQuaternion(new Quaternion(...toIfcAxes([x, y, z]), w), 'ZYX')
+  const angles: Vector3Tuple = [euler.x, euler.y, euler.z].map(MathUtils.radToDeg) as Vector3Tuple
+  const other: Vector3Tuple = [turnHalf(angles[0]), turnHalf(-angles[1]), turnHalf(angles[2])]
+  return getTotal(other) < getTotal(angles) ? other : angles
 }
+
+export function fromIfcAngles(angles: Vector3Tuple): QuaternionTuple {
+  const [x, y, z] = angles.map(MathUtils.degToRad)
+  const quaternion = new Quaternion().setFromEuler(new Euler(x, y, z, 'ZYX'))
+  return [...fromIfcAxes([quaternion.x, quaternion.y, quaternion.z]), quaternion.w]
+}
+
+/** 加上半圈，維持在正負 180 度之間。 */
+const turnHalf = (angle: number) => (angle > 0 ? angle - 180 : angle + 180)
+
+const getTotal = (angles: Vector3Tuple) =>
+  angles.reduce((total, angle) => total + Math.abs(angle), 0)

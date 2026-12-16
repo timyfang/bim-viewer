@@ -113,6 +113,18 @@ describe('每種操作都算一個步驟，可以復原和重做', () => {
     assertOneStep(scene, () => scene.viewer.moveSelectionTo([1.5, -2, 4]))
   })
 
+  test('輸入角度', () => {
+    const scene = new TestScene()
+    const [wall] = scene.elements
+    scene.select(wall, 'rotate')
+    assertOneStep(scene, () => scene.viewer.rotateSelectionTo([0, 0, 90]))
+    // IFC 的 Z 軸是 three.js 的 Y 軸。
+    assert.ok(Math.abs(wall.rotation.y - Math.PI / 2) < 1e-9)
+    const { undo } = scene.stepCount
+    scene.viewer.rotateSelectionTo([0, 0, 90])
+    assert.equal(scene.stepCount.undo, undo, '角度相同時不算步驟')
+  })
+
   test('加入 GLB', () => {
     const scene = new TestScene()
     assertOneStep(scene, () => scene.addGlb(createTestAsset().asset))
