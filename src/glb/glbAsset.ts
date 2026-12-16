@@ -61,15 +61,19 @@ export function disposeGlbAsset({ template }: GlbAsset) {
     child.geometry.dispose()
     for (const material of [child.material].flat()) materials.add(material)
   })
+  // 同一張貼圖可能用在好幾個地方，例如粗糙度和金屬程度，只釋放一次。
+  const textures = new Set<Texture>()
   for (const material of materials) {
     // 環境貼圖由 Viewer 提供，所有物件共用，不能在這裡釋放。
     if ('envMap' in material) material.envMap = null
     for (const value of Object.values(material)) {
-      if (!(value instanceof Texture)) continue
-      if (value.image instanceof ImageBitmap) value.image.close()
-      value.dispose()
+      if (value instanceof Texture) textures.add(value)
     }
     material.dispose()
+  }
+  for (const texture of textures) {
+    if (texture.image instanceof ImageBitmap) texture.image.close()
+    texture.dispose()
   }
 }
 

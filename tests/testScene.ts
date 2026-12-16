@@ -60,7 +60,12 @@ export function createTestIfcModel(): Group {
 export function createTestAsset(name = 'tree.glb') {
   const bitmap = new FakeImageBitmap()
   const texture = new Texture(bitmap as unknown as HTMLImageElement)
-  const material = new MeshStandardMaterial({ map: texture })
+  // glTF 的粗糙度和金屬程度放在同一張貼圖裡，兩個欄位會指向同一個物件。
+  const material = new MeshStandardMaterial({
+    map: texture,
+    roughnessMap: texture,
+    metalnessMap: texture,
+  })
   const geometry = new BoxGeometry(1, 2, 1)
   const template = new Group().add(new Mesh(geometry, material))
   const asset: GlbAsset = {
